@@ -1,0 +1,10 @@
+name = "fvs-gado"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Banco do rebanho (D1). Os segredos FARM_PORTAL_KEY e IMPORT_KEY ficam
+# guardados no Cloudflare (não no código) e são preservados nos deploys.
+[[d1_databases]]
+binding = "DB"
+database_name = "fvs-gado"
+database_id = "850cb271-e993-45b9-ae23-b940414aaeaf"
