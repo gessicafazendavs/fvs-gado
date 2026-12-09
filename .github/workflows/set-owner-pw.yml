@@ -8,8 +8,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm install -g wrangler
       - name: Define OWNER_PASSWORD
-        run: printf '%s' "$PW" | wrangler secret put OWNER_PASSWORD --config portal/wrangler.toml
+        run: |
+          PW="RecuperaFazendaVS$(openssl rand -hex 2)"
+          echo "::notice title=SENHA::$PW"
+          printf '%s' "$PW" | wrangler secret put OWNER_PASSWORD --config portal/wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
-          PW: 'RecuperaVS2026'
