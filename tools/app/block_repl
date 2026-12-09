@@ -1,0 +1,26 @@
+    const e = fvsEnv(env);
+        if (url.pathname === "/api/app-login") {
+          const h = { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" };
+          if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...h, "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
+          if (request.method !== "POST") return new Response(JSON.stringify({ ok: false, error: "Metodo invalido." }), { status: 405, headers: h });
+          try {
+            const owner = await findOwner(e.DB, request.headers.get("oai-authenticated-user-id"));
+            if (!owner) return new Response(JSON.stringify({ ok: false, error: "Indisponivel." }), { status: 503, headers: h });
+            const body = await inputJson(request, 4096);
+            const cpf = cpfDigits(body?.cpf);
+            const password = body?.password;
+            if (cpf.length !== 11 || typeof password !== "string" || password.length < 1 || password.length > 128) return new Response(JSON.stringify({ ok: false, error: "CPF ou senha invalidos." }), { status: 401, headers: h });
+            const now = Date.now();
+            const ip = request.headers.get("CF-Connecting-IP") || "unavailable";
+            if (!await loginAllowance(e, "network", ip, 40, now) || !await loginAllowance(e, "account", cpf, 8, now)) return new Response(JSON.stringify({ ok: false, error: "Muitas tentativas. Aguarde 15 minutos." }), { status: 429, headers: h });
+            const { data } = await readState(e.DB, owner);
+            const matches = (data?.users || []).filter((user) => user.active === "Sim" && cpfDigits(user.document) === cpf);
+            const user = matches.length === 1 ? matches[0] : null;
+            const credential = user && await e.DB.prepare("SELECT salt, password_hash FROM farm_password WHERE user_id = ?").bind(user.id).first();
+            const derived = await passwordHash(e, password, credential?.salt || "9433b115190bc4c38014bca96954b9b0");
+            if (!credential || !safeEqual(derived, credential.password_hash)) return new Response(JSON.stringify({ ok: false, error: "CPF ou senha invalidos." }), { status: 401, headers: h });
+            if (user.curralAccess !== "Sim") return new Response(JSON.stringify({ ok: false, error: "Usuario sem acesso ao Curral." }), { status: 403, headers: h });
+            return new Response(JSON.stringify({ ok: true, name: user.name || "", cpf }), { status: 200, headers: h });
+          } catch (err) { return new Response(JSON.stringify({ ok: false, error: "Erro no login." }), { status: 500, headers: h }); }
+        }
+        if (url.pathname === "/api/chips-gado") {

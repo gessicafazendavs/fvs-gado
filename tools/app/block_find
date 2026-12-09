@@ -1,0 +1,2 @@
+    const e = fvsEnv(env);
+        if (url.pathname === "/api/chips-gado") {
