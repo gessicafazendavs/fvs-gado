@@ -1,0 +1,1 @@
+return isFleetAdmin(role) || previous?.id ? \"\" : exitMeterWarning(data, record);

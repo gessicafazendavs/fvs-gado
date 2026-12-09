@@ -1,0 +1,1 @@
+if (isFleetAdmin(role) || !grade || !validDieselMeter(current)) return \"\";

@@ -1,0 +1,1 @@
+const warning = isFleetAdmin(accountRole) ? \"\" : exitMeterWarning(db, entered, editing.record);
