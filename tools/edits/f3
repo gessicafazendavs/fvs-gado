@@ -1,0 +1,1 @@
+function contasTabs(){const t=[['contasPrincipal','Contas da Fazenda'],['contasResumo','Resumo'],['contasTrator','Trator 7200']];return `<div class='toolbar' style='margin:0 0 16px'>`+t.map(([k,l])=>`<button type='button' class='btn ${page===k?'primary':''}' data-route='${k}'>${l}</button>`).join('')+`</div>`;}

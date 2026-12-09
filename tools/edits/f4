@@ -1,0 +1,1 @@
+if (mainMenuPage()) return group === \"Sistemas\" || group === \"Segurança\";\r\n      return group !== \"Segurança\";
