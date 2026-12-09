@@ -1977,7 +1977,7 @@ async function handleApi(request, env, url, recovery) {
       ...access });
   }
   if (!hasFleet && path === "/api/farm-state" && request.method === "GET" && identity.contasAccess !== true) return json({ data: null, ...access });
-  if (!hasFleet && !(path === "/api/farm-state" && request.method === "PUT" && identity.contasAccess === true)) return fail("Seu usuário não tem acesso ao Frotas.", 403);
+  if (!hasFleet && !(path === "/api/farm-state" && (request.method === "GET" || request.method === "PUT") && identity.contasAccess === true)) return fail("Seu usuário não tem acesso ao Frotas.", 403);
   if (path === "/api/farm-diesel-dismissal" && request.method === "POST") {
     if (!isFleetAdmin(identity.role)) return fail("Acesso reservado à administração.", 403);
     return saveDieselDismissal(env.DB, owner, request);
