@@ -1086,7 +1086,7 @@ function publicFields(rows, fields) {
   return rows.map((row) => Object.fromEntries(["id", ...fields].map((field) => [field, row[field] ?? ""])));
 }
 
-function allowedState(data, { role, canManageUsers }, userManagerId) {
+function allowedState(data, { role, canManageUsers, contasAccess, contasRole, name }, userManagerId) {
   if (!data) return data;
   const { dieselDismissals, correctiveDescriptions, ...fleet } = data;
   data = fleet;
@@ -1109,6 +1109,8 @@ function allowedState(data, { role, canManageUsers }, userManagerId) {
     suppliers: publicFields(data.suppliers, ["name"]),
     vehicles: publicFields(data.vehicles, ["name", "unit", "plate", "reading", "active", "usesFuel", "fuelType", "fuel"])
       .map((vehicle, index) => ({ ...vehicle, hasPhoto: Boolean(data.vehicles[index].photoKey || data.vehicles[index].vehiclePhotoKeys?.length) })),
+    contasTrator: [], contasRenato: [], contasResumo: [],
+    contasPrincipal: contasAccess === true ? (contasRole === "Parcial" ? (data.contasPrincipal || []).filter((r) => authorName(r.recordedBy) === authorName(name)) : (data.contasPrincipal || [])) : [],
   };
 }
 
@@ -1967,15 +1969,15 @@ async function handleApi(request, env, url, recovery) {
     systems: identity.systems, canAccessFreights: identity.systems.includes("fretes"), offlineAccount: identity.userId,
     name: identity.name || "", contasRole: identity.contasRole || "Total", contasAccess: identity.contasAccess === true };
   if (path === "/api/farm-revisions" && request.method === "GET") {
-    if (!hasFleet) return json({ revision: null, assetRevision: null, ...access });
+    if (!hasFleet && identity.contasAccess !== true) return json({ revision: null, assetRevision: null, ...access });
     const statements = [env.DB.prepare("SELECT revision FROM farm_state WHERE account_id = ?").bind(owner)];
     if (identity.role !== "operator") statements.push(env.DB.prepare("SELECT revision FROM farm_asset_state WHERE account_id = ?").bind(owner));
     const [fleet, assets] = await env.DB.batch(statements);
     return json({ revision: fleet.results[0]?.revision ?? null, assetRevision: assets?.results[0]?.revision ?? null,
       ...access });
   }
-  if (!hasFleet && path === "/api/farm-state" && request.method === "GET") return json({ data: null, ...access });
-  if (!hasFleet) return fail("Seu usuário não tem acesso ao Frotas.", 403);
+  if (!hasFleet && path === "/api/farm-state" && request.method === "GET" && identity.contasAccess !== true) return json({ data: null, ...access });
+  if (!hasFleet && !(path === "/api/farm-state" && request.method === "PUT" && identity.contasAccess === true)) return fail("Seu usuário não tem acesso ao Frotas.", 403);
   if (path === "/api/farm-diesel-dismissal" && request.method === "POST") {
     if (!isFleetAdmin(identity.role)) return fail("Acesso reservado à administração.", 403);
     return saveDieselDismissal(env.DB, owner, request);
