@@ -1,0 +1,9 @@
+name = "fvs-fretes"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Segredos (FARM_PORTAL_KEY, FREIGHT_SERVICE_KEY, IMPORT_KEY) ficam no Cloudflare e sao preservados.
+[[d1_databases]]
+binding = "DB"
+database_name = "fvs-fretes"
+database_id = "97377aa7-5f26-49fc-a371-2ea8e1943620"
