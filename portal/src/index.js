@@ -1134,7 +1134,9 @@ async function saveState(env, owner, identity, request, expected) {
       vistos.add(r.id);
     }
     for (const r of subContas) if (!vistos.has(r.id)) merged.push(r);
-    submitted = { ...atual, contasPrincipal: merged, users: [] };
+    const base = {};
+    for (const m of modules) if (m !== "correctiveDescriptions" && m !== "assets" && Object.hasOwn(atual, m)) base[m] = atual[m];
+    submitted = { ...base, contasPrincipal: merged, users: [] };
   }
   if (!validSnapshot(submitted)) return fail("Cópia de registros inválida.", 400);
   const { assets: rows, ...snapshot } = submitted;
