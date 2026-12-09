@@ -1,0 +1,13 @@
+name = "fvs-tratos"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Segredos (FARM_PORTAL_KEY, IMPORT_KEY) ficam no Cloudflare e sao preservados nos deploys.
+[[d1_databases]]
+binding = "DB"
+database_name = "fvs-tratos"
+database_id = "bc6588e3-b52d-4e2a-8aee-9ae7354cd546"
+
+[[services]]
+binding = "SVC_PORTAL"
+service = "fazenda-vs"
