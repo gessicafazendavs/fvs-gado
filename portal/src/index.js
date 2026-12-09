@@ -1490,7 +1490,7 @@ const recoveryPath = "/recuperar-acesso";
 const portalAssets = ["/style.css", "/app.js", "/fazenda-vs.jpg"];
 const portalSites = [
   { key: "fretes", label: "Controle de Fretes", path: "/controle-fretes", env: "FREIGHT",
-    origin: "https://fretes-fazenda-vs.viciados-no-6238.chatgpt.site", header: "X-Freight-Service-Key",
+    origin: "https://fvs-fretes.gessicafazendavs.workers.dev", header: "X-Freight-Service-Key",
     api: /^\/api\/(?:sincronizacao|fretes|motoristas|despesas|caminhoes)(?:\/[a-f0-9-]{36})?$/i, limit: 24 * 1024 },
   { key: "confinamento", label: "Tratos no Cocho", path: "/confinamento", env: "CONFINAMENTO",
     origin: "https://confinamento-fazenda-vs.viciados-no-6238.chatgpt.site",
