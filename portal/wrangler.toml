@@ -1,0 +1,25 @@
+name = "fazenda-vs"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Segredos e variaveis (tokens) ficam no Cloudflare; deploy usa --keep-vars pra nao apaga-los.
+[[d1_databases]]
+binding = "DB"
+database_name = "fvs-portal"
+database_id = "9b14878f-beb6-4b80-a732-b31aa6092b9f"
+
+[[services]]
+binding = "SVC_CONFINAMENTO"
+service = "fvs-tratos"
+
+[[services]]
+binding = "SVC_FREIGHT"
+service = "fvs-fretes"
+
+[[services]]
+binding = "SVC_GADO"
+service = "fvs-gado"
+
+[[services]]
+binding = "SVC_PIVO"
+service = "fvs-pivo03"
