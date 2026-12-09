@@ -12,7 +12,13 @@ jobs:
         with:
           node-version: 20
       - run: npm install -g wrangler
-      - run: wrangler deploy
+      - name: Deploy fvs-gado
+        run: wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
+      - name: Deploy fvs-pivo03
+        run: wrangler deploy --config pivo03/wrangler.toml
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7

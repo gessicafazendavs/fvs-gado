@@ -1,0 +1,9 @@
+name = "fvs-pivo03"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Segredos (FARM_PORTAL_KEY, IMPORT_KEY) ficam no Cloudflare e sao preservados nos deploys.
+[[d1_databases]]
+binding = "DB"
+database_name = "fvs-pivo03"
+database_id = "fec688c7-9d45-4798-aa69-e3d6f3607e35"
