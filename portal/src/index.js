@@ -2043,8 +2043,10 @@ async function handleApi(request, env, url, recovery) {
     if (photo ? !asset?.assetPhotoKeys?.includes(key) : !document) return fail("Arquivo não encontrado.", 404);
     const file = await env.BUCKET.get(assetFileObject(owner, asset.id, key, photo));
     if (!file) return fail("Arquivo não encontrado.", 404);
-    const resultHeaders = { ...apiHeaders, "Content-Type": photo ? "image/jpeg" : "application/octet-stream" };
-    if (document) resultHeaders["Content-Disposition"] = "attachment; filename*=UTF-8''" +
+    const docExt = document ? (document.name.split(".").pop() || "").toLowerCase() : "";
+    const docMimes = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", txt: "text/plain; charset=utf-8", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+    const resultHeaders = { ...apiHeaders, "Content-Type": photo ? "image/jpeg" : (docMimes[docExt] || "application/octet-stream") };
+    if (document) resultHeaders["Content-Disposition"] = "inline; filename*=UTF-8''" +
       encodeURIComponent(document.name).replace(/['()*]/g, (character) => "%" + character.charCodeAt(0).toString(16));
     return new Response(file.body, { headers: resultHeaders });
   }
