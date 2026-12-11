@@ -1,0 +1,19 @@
+name: Deploy curral-sync
+on: push
+jobs:
+  deploy:
+    if: contains(github.event.head_commit.message, 'DEPLOYCURRAL')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gessicafazendavs/curral-sync
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install -g wrangler
+      - name: Deploy do curral-sync
+        run: wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
