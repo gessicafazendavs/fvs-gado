@@ -601,7 +601,7 @@ function isFleetAdmin(role) {
 }
 
 const cookieName = "__Host-frotas-session-v3";
-const sessionSeconds = 30 * 60;
+const sessionSeconds = 365 * 24 * 60 * 60;
 const textEncoder = new TextEncoder();
 const cpfDigits = (value) => typeof value === "string" ? value.replace(/\D/g, "") : "";
 const toHex = (bytes) => Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
