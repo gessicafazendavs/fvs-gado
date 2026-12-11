@@ -1,0 +1,41 @@
+name: Zerar dados do Gado (backup antes)
+on: push
+jobs:
+  wipe:
+    if: contains(github.event.head_commit.message, 'WIPEGADO')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install -g wrangler
+      - name: Backup completo do banco (export)
+        run: wrangler d1 export fvs-gado --remote --output backup-gado.sql
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
+      - name: Conferir que o backup nao esta vazio
+        run: |
+          SIZE=$(wc -c < backup-gado.sql)
+          echo "Backup: $SIZE bytes"
+          test "$SIZE" -gt 1000 || { echo "Backup muito pequeno, abortando sem apagar."; exit 4; }
+      - name: Guardar o backup como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-gado
+          path: backup-gado.sql
+          retention-days: 30
+      - name: Zerar tabelas de dados (todas herd_* + fvs_files)
+        run: |
+          set -e
+          TABLES=$(wrangler d1 execute fvs-gado --remote --json --command "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'herd_%' OR name='fvs_files') ORDER BY name;" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);const r=(Array.isArray(j)?(j[0]&&j[0].results):j.results)||[];const names=r.map(x=>x.name).filter(Boolean);if(!names.length)process.exit(5);console.log(names.join(' '))}catch(e){process.exit(3)}})")
+          echo "::notice title=TABELAS ZERADAS::$TABLES"
+          for t in $TABLES; do
+            echo "Zerando $t ..."
+            wrangler d1 execute fvs-gado --remote --command "DELETE FROM $t;"
+          done
+          echo "::notice title=CONCLUIDO::Dados do rebanho zerados (fvs_triggers e migracoes preservados)."
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
