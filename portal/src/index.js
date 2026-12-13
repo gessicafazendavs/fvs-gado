@@ -1677,7 +1677,7 @@ async function portalProxy(request, env, url, mount, recovery, site) {
 
   const trustedAccount = request.headers.get("oai-authenticated-user-id");
   const owner = await findOwner(env.DB, trustedAccount);
-  const identity = recovery && owner && trustedAccount === owner ? { role: "owner", systems: allSystems, formulaPermissions: allFormulaActions.slice() } :
+  const identity = recovery && owner && trustedAccount === owner ? { role: "owner", name: "Administrador", systems: allSystems, formulaPermissions: allFormulaActions.slice() } :
     !recovery ? await sessionIdentity(env.DB, request, owner, env.FARM_USER_MANAGER_ID) : null;
   const newTreatment = site.key === "confinamento" && url.searchParams.get("novo") === "trato";
   const qrLogin = !recovery && newTreatment && url.searchParams.get("apos_login") !== "1";
