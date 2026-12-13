@@ -23,3 +23,6 @@ service = "fvs-gado"
 [[services]]
 binding = "SVC_PIVO"
 service = "fvs-pivo03"
+
+[triggers]
+crons = ["*/5 * * * *"]
