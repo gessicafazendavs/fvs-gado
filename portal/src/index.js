@@ -679,6 +679,7 @@ function userFormulaPermissions(user, userManagerId) {
 function userSystems(user, userManagerId) {
   const manager = user.admin === "Sim" && user.id === userManagerId;
   return allSystems.filter((key) => {
+    if (key === "confinamento" && user.confinementCarregador === "Sim") return true;
     const value = user[systemFields[key]];
     if (value === "Sim" || value === "Não") return value === "Sim";
     // Preserve the responsible user's existing menu until a system is explicitly configured.
