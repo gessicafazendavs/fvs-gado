@@ -1758,6 +1758,10 @@ async function portalProxy(request, env, url, mount, recovery, site) {
     const actor = identity.name || signedInAuthor((identity.state || await readState(env.DB, owner)).data, identity, env.FARM_USER_MANAGER_ID);
     headers.set("X-Farm-Operator", encodeURIComponent(actor));
   }
+  if (site.key === "pivo-03") {
+    if (identity.name && identity.name.trim()) headers.set("X-Farm-Operator", encodeURIComponent(identity.name.trim()));
+    if (confinementAdmin) headers.set("X-Farm-Portal-Admin", "1");
+  }
   let body;
   if (sendsBody) {
     if (Number(request.headers.get("Content-Length")) > site.limit) return fail("O cadastro excedeu o tamanho permitido.", 413);
