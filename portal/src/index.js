@@ -686,6 +686,37 @@ function userSystems(user, userManagerId) {
   });
 }
 
+const _identityCache = new Map();
+// Caminho leve para /api/farm-revisions: evita reparsear o estado inteiro a cada verificacao.
+// Os flags do usuario sao memorizados por usuario+revisao; a revisao muda a cada gravacao,
+// entao um flag desatualizado nunca e servido (revisao nova => cache miss => leitura completa).
+async function sessionIdentityLight(db, request, owner, userManagerId) {
+  const token = sessionToken(request);
+  if (!owner || !token) return null;
+  const session = await db.prepare(
+    "SELECT s.user_id, p.generation, p.must_change FROM farm_session s JOIN farm_password p USING(user_id) WHERE s.token_hash = ? AND s.expires_at > ? AND s.generation = p.generation"
+  ).bind(await sha256(token), Date.now()).first();
+  if (!session) return null;
+  const head = await db.prepare("SELECT revision FROM farm_state WHERE account_id = ?").bind(owner).first();
+  const revision = head?.revision ?? null;
+  const cacheKey = session.user_id + "|" + (revision ?? "none");
+  let fields = _identityCache.get(cacheKey);
+  if (!fields) {
+    const state = await readState(db, owner);
+    const user = state.data?.users.find((record) => record.id === session.user_id);
+    if (!user || user.active !== "Sim") return null;
+    const admin = user.admin === "Sim";
+    fields = { role: admin ? "admin" : "operator", canManageUsers: admin && user.id === userManagerId,
+      systems: userSystems(user, userManagerId), name: user.name,
+      formulaPermissions: userFormulaPermissions(user, userManagerId),
+      carregador: user.confinementCarregador === "Sim",
+      contasAccess: admin || user.contasTotal === "Sim" || user.contasParcial === "Sim" || user.contasJessica === "Sim", contasRole: (user.contasJessica === "Sim" && user.contasTotal !== "Sim") ? "Jessica" : ((user.contasParcial === "Sim" && user.contasTotal !== "Sim") ? "Parcial" : "Total"), seccoAccess: admin || user.seccoAcesso === "Sim", elisandraAccess: admin || user.elisandraAcesso === "Sim", aviaoAccess: admin || user.aviaoAcesso === "Sim", caixaAccess: admin || user.caixaAcesso === "Sim", energiaAccess: admin || user.energiaAcesso === "Sim", folhaAccess: admin || user.folhaAcesso === "Sim", manutencaoAccess: admin || user.manutencaoAcesso === "Sim", agendaAccess: admin || user.agendaAcesso === "Sim", patoAccess: admin || user.patoAcesso === "Sim", custeioAccess: admin || user.custeioAcesso === "Sim", patrimonioAccess: admin || user.patrimonioAcesso === "Sim", mensagensAccess: admin || user.mensagensAcesso === "Sim",
+      userId: user.id };
+    if (revision !== null) { if (_identityCache.size > 300) _identityCache.clear(); _identityCache.set(cacheKey, fields); }
+  }
+  return { ...fields, state: null, generation: session.generation, mustChange: Boolean(session.must_change) };
+}
+
 async function sessionIdentity(db, request, owner, userManagerId) {
   const token = sessionToken(request);
   if (!owner || !token) return null;
@@ -2659,7 +2690,9 @@ async function handleApi(request, env, url, recovery) {
     return fail("Entre como responsável pela fazenda (senha do responsável).", 403);
   }
   const identity = recovery ? { role: "owner", canManageUsers: true, systems: allSystems } :
-    await sessionIdentity(env.DB, request, owner, env.FARM_USER_MANAGER_ID);
+    ((path === "/api/farm-revisions" && request.method === "GET")
+      ? await sessionIdentityLight(env.DB, request, owner, env.FARM_USER_MANAGER_ID)
+      : await sessionIdentity(env.DB, request, owner, env.FARM_USER_MANAGER_ID));
   if (!identity) return fail("Entre com CPF e senha para acessar o sistema.", 401);
   if (!recovery && path === "/api/farm-activity") {
     if (request.method === "GET") return json({ ok: true });
