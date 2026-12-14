@@ -574,13 +574,15 @@ const fvsApp = {
     if (url.pathname.startsWith("/api/")) {
       const conta = await farmPortalAccount(request, env);
       if (!conta) return fail("Entre com sua conta para acessar os registros.", 401);
+      const _pivoTag = (request.headers.get("X-Fvs-Pivo") || "").replace(/[^0-9]/g, "").slice(0, 2);
+      const contaPivo = _pivoTag ? conta + "@p" + _pivoTag : conta;
       try {
         if (url.pathname.startsWith("/api/custo-planilha")) {
           const pcAdmin = request.headers.get("X-Farm-Portal-Admin") === "1";
           let pcOper = "-"; try { pcOper = decodeURIComponent(request.headers.get("X-Farm-Operator") || "") || "-"; } catch (e) {}
-          return await custoPlanilha(request, url, env.DB, conta, pcAdmin, pcOper);
+          return await custoPlanilha(request, url, env.DB, contaPivo, pcAdmin, pcOper);
         }
-        return await api(request, url, env.DB, conta);
+        return await api(request, url, env.DB, contaPivo);
       } catch (error) {
         console.error("Falha ao acessar as atividades do pivô", error);
         return fail("Não foi possível acessar os registros. Tente novamente.", 500);
@@ -589,7 +591,9 @@ const fvsApp = {
     if (url.pathname === "/" && !await farmPortalAccount(request, env)) return Response.redirect(new URL("/signin-with-chatgpt?return_to=%2F", url), 303);
     const asset = Object.hasOwn(assets, url.pathname) ? assets[url.pathname] : null;
     if (!asset) return new Response("Página não encontrada.", { status: 404 });
-    const body = asset.binary ? Uint8Array.from(atob(asset.body), (char) => char.charCodeAt(0)) : asset.body;
+    let body = asset.binary ? Uint8Array.from(atob(asset.body), (char) => char.charCodeAt(0)) : asset.body;
+    const _pivoTagAsset = (request.headers.get("X-Fvs-Pivo") || "").replace(/[^0-9]/g, "").slice(0, 2);
+    if (url.pathname === "/" && _pivoTagAsset && typeof body === "string") body = body.split("Pivô 03").join("Pivô " + String(Number(_pivoTagAsset)));
     return new Response(body, { headers: { ...headers, "Content-Type": asset.type } });
   },
 };
