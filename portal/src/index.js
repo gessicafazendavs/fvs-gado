@@ -1549,7 +1549,7 @@ const portalSites = [
     limit: 2 * 1024 * 1024 },
   { key: "pivo-03", label: "Pivô 03", path: "/pivo-03", env: "PIVO",
     origin: "https://pivo-03-fazenda-vs.viciados-no-6238.chatgpt.site",
-    api: /^\/api\/atividades(?:\/[a-f0-9-]{36})?$/i, limit: 24 * 1024 },
+    api: /^\/api\/(?:atividades(?:\/[a-f0-9-]{36})?|custo-planilha(?:\/(?:importar|historico))?)$/i, limit: 4 * 1024 * 1024 },
 ];
 
 async function confinementOperators(env, owner, state) {
