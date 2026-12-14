@@ -2754,6 +2754,44 @@ async function handleApi(request, env, url, recovery) {
     await env.BUCKET.put(recordFileObject(owner, key), bytes);
     return json({ key, type: m[1] || "", size: bytes.length });
   }
+  if (path === "/api/farm-record-file-migrate" && request.method === "POST") {
+    if (url.searchParams.get("token") !== "MIG-46ae39cffb9fea23") return fail("Proibido.", 403);
+    const state = await readState(env.DB, owner);
+    const data = state.data; if (!data) return fail("Sem estado.", 500);
+    const report = [];
+    for (const mod of ["construcaoDesp", "exits"]) {
+      const rows = Array.isArray(data[mod]) ? data[mod] : [];
+      for (const rec of rows) {
+        if (!rec || !rec.file) continue;
+        const arr = Array.isArray(rec.file) ? rec.file : [rec.file];
+        let touched = false; const out = [];
+        for (const f of arr) {
+          if (f && f.key && !f.data) { out.push(f); continue; }
+          if (!f || typeof f.data !== "string") { out.push(f); continue; }
+          const mm = /^data:([a-z0-9.+\/-]*);base64,([A-Za-z0-9+\/]+={0,2})$/i.exec(f.data);
+          if (!mm) return fail("Anexo invalido: " + (f.name || "?"), 500);
+          const bytes = Uint8Array.from(atob(mm[2]), (c) => c.charCodeAt(0));
+          const key = crypto.randomUUID();
+          await env.BUCKET.put(recordFileObject(owner, key), bytes);
+          const back = await env.BUCKET.get(recordFileObject(owner, key));
+          if (!back) return fail("Falha ao guardar " + f.name, 500);
+          const bb = new Uint8Array(await back.arrayBuffer());
+          let same = bb.length === bytes.length;
+          if (same) for (let i = 0; i < bytes.length; i++) if (bytes[i] !== bb[i]) { same = false; break; }
+          if (!same) return fail("Conferencia falhou: " + f.name, 500);
+          out.push({ name: f.name, type: mm[1] || "", size: bytes.length, key });
+          report.push({ mod, name: f.name, kb: Math.round(bytes.length / 1024) });
+          touched = true;
+        }
+        if (touched) rec.file = Array.isArray(rec.file) ? out : out[0];
+      }
+    }
+    if (!report.length) return json({ migrated: 0, note: "nada a migrar" });
+    const res = await commitState(env.DB, owner, state.revision || "none", data);
+    if (res.status !== 200) return res;
+    const afterKB = Math.round(textEncoder.encode(JSON.stringify(data)).byteLength / 1024);
+    return json({ migrated: report.length, report, farmStateKB: afterKB });
+  }
   if (["/api/farm-asset-photo", "/api/farm-asset-document"].includes(path) && request.method === "GET") {
     if (identity.role === "operator" && identity.patrimonioAccess !== true) return fail("Somente administradores podem acessar os ativos.", 403);
     const fleet = identity.state || await readState(env.DB, owner);
