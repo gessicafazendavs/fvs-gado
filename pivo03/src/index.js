@@ -560,8 +560,12 @@ async function custoPlanilha(request, url, db, conta, admin, operador){
     const novo = crypto.randomUUID();
     await db.prepare("INSERT INTO custo_planilha (conta, versao, dados, atualizado) VALUES (?,?,?,?) ON CONFLICT(conta) DO UPDATE SET versao = excluded.versao, dados = excluded.dados, atualizado = excluded.atualizado")
       .bind(conta, novo, JSON.stringify(wb), Date.now()).run();
-    const ch = input.change || {};
-    await pcHistAppend(db, conta, operador, ch.aba, ch.celula, ch.antigo, ch.novo);
+    if (wb.sheets.length === 0) {
+      await db.prepare("DELETE FROM custo_planilha_hist WHERE conta = ?").bind(conta).run();
+    } else {
+      const ch = input.change || {};
+      await pcHistAppend(db, conta, operador, ch.aba, ch.celula, ch.antigo, ch.novo);
+    }
     return json({ ok: true, versao: novo });
   }
   return fail("Operação indisponível.", 405);
