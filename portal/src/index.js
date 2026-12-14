@@ -880,7 +880,7 @@ async function saveOfflineFleetRow(env, owner, identity, request) {
 
 const modules = [
   "vehicles", "departments", "drivers", "suppliers", "groups", "subgroups",
-  "items", "entries", "exits", "alerts", "corrective", "correctiveDescriptions", "users", "assets", "imoveis", "construcao", "construcaoDesp", "agenda", "assetKinds", 'contasPrincipal', 'contasTrator', 'contasRenato', 'contasResumo', 'contasSecco', 'contasElisandra', 'contasAviaoRv10', 'contasCaixaFazenda', 'contasFuncionarios', 'contasFuncionariosCad', 'contasEnergiaGenielson', 'contasEnergiaTiago', 'contasEnergiaPato', 'contasEnergiaCleverson', 'contasEnergiaJoao', 'contasEnergiaPelequinha', 'contasProtocoloEnergia', 'contasSecoImportacoes', 'contasPato', 'contasAviaoQuerosene',
+  "items", "entries", "exits", "alerts", "corrective", "correctiveDescriptions", "users", "assets", "imoveis", "construcao", "construcaoDesp", "agenda", "assetKinds", 'contasPrincipal', 'contasTrator', 'contasRenato', 'contasCusteio', 'contasResumo', 'contasSecco', 'contasElisandra', 'contasAviaoRv10', 'contasCaixaFazenda', 'contasFuncionarios', 'contasFuncionariosCad', 'contasEnergiaGenielson', 'contasEnergiaTiago', 'contasEnergiaPato', 'contasEnergiaCleverson', 'contasEnergiaJoao', 'contasEnergiaPelequinha', 'contasProtocoloEnergia', 'contasSecoImportacoes', 'contasPato', 'contasAviaoQuerosene',
 ];
 const authoredModules = new Set(["drivers", "alerts", "corrective", "vehicles", "suppliers", "items", "entries", "exits", "contasPrincipal", "contasTrator"]);
 const maximumSize = 40 * 1024 * 1024;
@@ -927,6 +927,17 @@ function validRows(rows) {
     ids.add(row.id);
     return true;
   });
+}
+
+function snapshotError(snapshot) {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) return "estrutura dos dados";
+  for (const key of Object.keys(snapshot)) if (!modules.includes(key)) return "campo desconhecido '" + key + "'";
+  for (const module of modules) {
+    const opcional = ["assets","corrective","correctiveDescriptions","imoveis","construcao","construcaoDesp","agenda","assetKinds"].includes(module) || module.startsWith("contas");
+    if (opcional && !Object.hasOwn(snapshot, module)) continue;
+    if (!validRows(snapshot[module])) return "registros inválidos em '" + module + "'";
+  }
+  return null;
 }
 
 function validSnapshot(snapshot) {
@@ -1167,7 +1178,8 @@ async function saveState(env, owner, identity, request, expected) {
     for (const m of modules) if (m !== "correctiveDescriptions" && m !== "assets" && Object.hasOwn(atual, m)) base[m] = atual[m];
     submitted = { ...base, ...energyMerged, contasPrincipal: mergedPrincipal, contasSecco: mergedSecco, contasElisandra: mergedElisandra, contasAviaoRv10: mergedAviao, contasCaixaFazenda: mergedCaixa, contasFuncionarios: mergedFunc, contasFuncionariosCad: mergedFuncCad, imoveis: mergedImoveis, construcao: mergedConstrucao, construcaoDesp: mergedConstrucaoDesp, suppliers: mergedSuppliers, users: [] };
   }
-  if (!validSnapshot(submitted)) return fail("Cópia de registros inválida.", 400);
+  const _snapErr = snapshotError(submitted);
+  if (_snapErr) return fail("Cópia de registros inválida: " + _snapErr + ".", 400);
   const { assets: rows, ...snapshot } = submitted;
   snapshot.corrective ??= state.data?.corrective || [];
   snapshot.contasSecco ??= state.data?.contasSecco || [];
