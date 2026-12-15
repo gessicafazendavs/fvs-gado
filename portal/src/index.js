@@ -1263,6 +1263,9 @@ async function saveState(env, owner, identity, request, expected) {
   if (explicitAssets && body.assetRevision !== (assetState.revision || "none")) return stale();
   if (explicitAssets) preserveAssetMedia(rows, assetState.data);
   const assetChange = explicitAssets ? { expected: body.assetRevision, rows } : undefined;
+  if (body && typeof body.module === "string" && body.record && !body.recordChange && authoredModules.has(body.module) && Array.isArray(submitted[body.module]) && submitted[body.module].some((r) => r.id === body.record.id)) {
+    body.recordChange = { module: body.module, id: body.record.id };
+  }
   const change = body.recordChange;
   if (change !== undefined && (!authoredModules.has(change?.module) || typeof change.id !== "string" ||
       !snapshot[change.module].some((row) => row.id === change.id))) {
