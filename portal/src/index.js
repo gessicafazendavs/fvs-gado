@@ -2167,6 +2167,37 @@ function agendaLabel(ev) { const t = String(ev.titulo || "Compromisso"); return 
 function agendaPayload(ev, kind, body) { return { title: "AGENDA — " + kind, body: body, tag: kind.toLowerCase() + "-" + (ev.id || ""), requireInteraction: true, data: { url: "/#agenda", id: ev.id || "" }, actions: [ { action: "feito", title: "✓ Feito" }, { action: "adiar1h", title: "Adiar 1h" }, { action: "adiaramanha", title: "Adiar amanhã" } ] }; }
 async function pushSentOnce(db, k) { const r = await db.prepare("INSERT INTO push_sent (k, created) VALUES (?, ?) ON CONFLICT(k) DO NOTHING").bind(k, Date.now()).run(); return r.meta.changes === 1; }
 async function pushToAll(env, payload) { const subs = (await env.DB.prepare("SELECT endpoint, p256dh, auth FROM push_subs").all()).results || []; for (const sub of subs) { const r = await pushSend(env, sub, payload); if (!r.ok && r.gone) await env.DB.prepare("DELETE FROM push_subs WHERE sub_id = ?").bind(sub.endpoint).run(); } return subs.length; }
+async function cleanupExpiredBoletos(env) {
+  try {
+    const owner = await findOwner(env.DB);
+    if (!owner || !env.BUCKET) return;
+    const now = agendaBrasilia(Date.now());
+    if (now.minutes < 180 || now.minutes >= 185) return;
+    await pushSentInit(env.DB);
+    if (!await pushSentOnce(env.DB, "boleto-clean:" + now.date)) return;
+    const todayNum = agendaDayNum(now.date);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { data, revision } = await readState(env.DB, owner);
+      if (!data || !Array.isArray(data.contasPrincipal)) return;
+      const toDelete = [];
+      let changed = false;
+      const rows = data.contasPrincipal.map((r) => {
+        if (!r || !r.file) return r;
+        const due = agendaDayNum(String(r.data || "").slice(0, 10));
+        if (!Number.isFinite(due) || todayNum - due < 30) return r;
+        for (const f of (Array.isArray(r.file) ? r.file : [r.file])) if (f && f.key) toDelete.push(f.key);
+        changed = true;
+        const { file, ...rest } = r;
+        return rest;
+      });
+      if (!changed) return;
+      const res = await commitState(env.DB, owner, revision || "none", { ...data, contasPrincipal: rows });
+      if (res && res.status === 409) continue;
+      for (const key of toDelete) await env.BUCKET.delete(recordFileObject(owner, key)).catch(() => {});
+      return;
+    }
+  } catch (e) { console.error("Boleto cleanup", e && e.name); }
+}
 async function runAgendaScheduler(env) {
   try {
     if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return;
@@ -3025,7 +3056,7 @@ function fvsPublicPage(pathname, env) {
   return new Response(doc, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 }
 export default {
-  async scheduled(event, env, ctx) { const e = fvsEnv(env); ctx.waitUntil(runAgendaScheduler(e)); },
+  async scheduled(event, env, ctx) { const e = fvsEnv(env); ctx.waitUntil(runAgendaScheduler(e)); ctx.waitUntil(cleanupExpiredBoletos(e)); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const e = fvsEnv(env);
