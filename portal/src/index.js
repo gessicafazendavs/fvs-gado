@@ -672,7 +672,7 @@ const formulaAccessFields = { criar: "formulaCreate", editar: "formulaEdit", enc
 const allFormulaActions = Object.keys(formulaAccessFields);
 
 function userFormulaPermissions(user, userManagerId) {
-  return user.admin === "Sim" ? allFormulaActions.slice() : [];
+  return (user.admin === "Sim" || userSystems(user, userManagerId).includes("confinamento")) ? allFormulaActions.slice() : [];
 }
 
 function userSystems(user, userManagerId) {
