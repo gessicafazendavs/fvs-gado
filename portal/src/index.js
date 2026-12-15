@@ -2345,7 +2345,7 @@ async function waStoreMedia(env, phone, media) {
 async function waEnsureSubscribed(env, force) {
   if (!env.WA_TOKEN) return { ok: false, reason: "sem token" };
   const base = "https://graph.facebook.com/v21.0/";
-  const waba = env.WA_WABA_ID || "1162822669990727";
+  const waba = env.WA_WABA_ID || "1805743193867709";
   const appId = env.WA_APP_ID || "1625158932967073";
   let was = false;
   try {
@@ -2682,12 +2682,30 @@ async function whatsappApi(request, env, url, identity, owner) {
     await db.prepare("DELETE FROM wa_contacts WHERE phone = ?").bind(phone).run();
     return json({ ok: true });
   }
+  if (p === "/api/whatsapp/diag" && request.method === "GET") {
+    if (identity.role === "operator") return fail("Acesso reservado à administração.", 403);
+    const out = {
+      wabaEnvConfigurada: !!env.WA_WABA_ID, wabaEfetiva: env.WA_WABA_ID || "1805743193867709",
+      phoneEnvConfigurada: !!env.WA_PHONE_ID, phoneEfetivo: (env.WA_PHONE_ID || "1424554050751777"),
+      temToken: !!env.WA_TOKEN,
+    };
+    if (env.WA_TOKEN) {
+      try {
+        const r = await fetch("https://graph.facebook.com/v21.0/1805743193867709/phone_numbers", { headers: { Authorization: "Bearer " + env.WA_TOKEN } });
+        const d = await r.json();
+        out.tokenAcessaWabaNova = r.ok;
+        if (r.ok) out.numeros = (d.data || []).map((x) => ({ id: x.id, numero: x.display_phone_number, nome: x.verified_name }));
+        else out.erro = d && d.error ? { code: d.error.code, type: d.error.type, message: d.error.message } : "falha";
+      } catch (e) { out.erro = String(e && e.message || e); }
+    }
+    return json(out);
+  }
   if (p === "/api/whatsapp/send" && request.method === "POST") {
     const b = await inputJson(request, 64 * 1024);
     const phone = waCanonical(b && b.phone);
     const text = String((b && b.text) || "").trim();
     if (!phone || !text) return fail("Escreva a mensagem.", 400);
-    if (!env.WA_TOKEN || !env.WA_PHONE_ID) return fail("WhatsApp ainda não configurado (falta token da Meta).", 503);
+    if (!env.WA_TOKEN || !(env.WA_PHONE_ID || "1424554050751777")) return fail("WhatsApp ainda não configurado (falta token da Meta).", 503);
     const contact = await db.prepare("SELECT enabled FROM wa_contacts WHERE phone = ?").bind(phone).first();
     if (!contact) return fail("Número não cadastrado — não é possível responder.", 403);
     if (contact.enabled !== 1) return fail("Contato desligado — ligue o contato para responder.", 403);
@@ -2700,7 +2718,7 @@ async function whatsappApi(request, env, url, identity, owner) {
     for (let _i = 0; _i < _cands.length; _i++) {
       const to = _cands[_i];
       try {
-        waRes = await fetch("https://graph.facebook.com/v21.0/" + env.WA_PHONE_ID + "/messages", {
+        waRes = await fetch("https://graph.facebook.com/v21.0/" + (env.WA_PHONE_ID || "1424554050751777") + "/messages", {
           method: "POST", headers: { Authorization: "Bearer " + env.WA_TOKEN, "Content-Type": "application/json" },
           body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: false, body: text } }),
         });
