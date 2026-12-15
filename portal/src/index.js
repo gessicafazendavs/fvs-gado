@@ -2385,6 +2385,7 @@ async function whatsappWebhook(request, env, url) {
     for (const entry of payload.entry || []) {
       for (const change of entry.changes || []) {
         const value = change.value || {};
+        const _pnid = (value.metadata && value.metadata.phone_number_id) ? String(value.metadata.phone_number_id) : "";
         const names = {};
         for (const c of value.contacts || []) { if (c && c.wa_id) names[waCanonical(c.wa_id)] = (c.profile && c.profile.name) || ""; }
         for (const m of value.messages || []) {
@@ -2405,6 +2406,7 @@ async function whatsappWebhook(request, env, url) {
           await db.prepare("INSERT OR IGNORE INTO wa_messages (id, phone, dir, kind, body, media_key, mime, filename, ts, status) VALUES (?, ?, 'in', ?, ?, ?, ?, ?, ?, '')")
             .bind(m.id, phone, kind, body, (mediaInfo && mediaInfo.key) || null, (mediaInfo && mediaInfo.mime) || (media && media.mime_type) || null, (mediaInfo && mediaInfo.filename) || (media && media.filename) || null, ts).run();
           await waUpsertThread(db, phone, names[phone] || "", true, ts);
+          if (_pnid) await db.prepare("INSERT INTO wa_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("pnid:" + phone, _pnid).run();
         }
         for (const st of value.statuses || []) {
           if (!st || !st.id) continue;
@@ -2714,11 +2716,13 @@ async function whatsappApi(request, env, url, identity, owner) {
     if (!windowOpen) return fail("Fora da janela de 24h. Só é possível enviar modelo aprovado pela Meta.", 409);
     const _pref = await db.prepare("SELECT fmt FROM wa_sendfmt WHERE phone = ?").bind(phone).first();
     const _cands = waSendCandidates(phone, _pref && _pref.fmt);
+    const _pnidRow = await db.prepare("SELECT v FROM wa_meta WHERE k = ?").bind("pnid:" + phone).first();
+    const _phoneId = (_pnidRow && _pnidRow.v) || (env.WA_PHONE_ID || "1424554050751777");
     let waRes, data, usedTo = "", emsg = "";
     for (let _i = 0; _i < _cands.length; _i++) {
       const to = _cands[_i];
       try {
-        waRes = await fetch("https://graph.facebook.com/v21.0/" + (env.WA_PHONE_ID || "1424554050751777") + "/messages", {
+        waRes = await fetch("https://graph.facebook.com/v21.0/" + _phoneId + "/messages", {
           method: "POST", headers: { Authorization: "Bearer " + env.WA_TOKEN, "Content-Type": "application/json" },
           body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to, type: "text", text: { preview_url: false, body: text } }),
         });
