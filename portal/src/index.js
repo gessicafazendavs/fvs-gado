@@ -1184,7 +1184,7 @@ async function saveState(env, owner, identity, request, expected) {
   const body = await inputJson(request, maximumSize + Math.ceil(maxVehiclePhotoSize * 4 / 3) * 10 + 1024);
   let submitted = body?.data ?? body;
   if (body && typeof body.module === "string" && body.module.indexOf("contas") === 0 && (body.record || body.remove)) {
-    const _cur = state.data || {};
+    const { dieselDismissals: _ddDrop, correctiveDescriptions: _cdDrop, ..._cur } = state.data || {};
     const _arr = Array.isArray(_cur[body.module]) ? _cur[body.module].slice() : [];
     let _next;
     if (body.remove) { _next = _arr.filter((r) => r.id !== body.id); }
