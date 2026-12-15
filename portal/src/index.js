@@ -2887,7 +2887,7 @@ async function handleApi(request, env, url, recovery) {
   }
   if (path === "/api/farm-state" && request.method === "GET") {
     const state = identity.state || await readState(env.DB, owner);
-    const assetState = identity.role !== "operator" ? await readAssetState(env.DB, owner, state) : null;
+    const assetState = (identity.role !== "operator" || identity.patrimonioAccess === true) ? await readAssetState(env.DB, owner, state) : null;
     const data = allowedState(state.data, identity, env.FARM_USER_MANAGER_ID);
     if (data && assetState) data.assets = assetState.data || [];
     const activeDriverCount = identity.role === "operator" && state.data
