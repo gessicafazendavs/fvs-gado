@@ -37,3 +37,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
+      - name: Checkout curral-sync
+        uses: actions/checkout@v4
+        with:
+          repository: gessicafazendavs/curral-sync
+          path: _curral_sync
+      - name: Deploy curral-sync
+        run: cd _curral_sync && wrangler deploy --keep-vars
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
