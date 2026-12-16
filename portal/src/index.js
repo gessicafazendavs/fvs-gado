@@ -1844,7 +1844,7 @@ async function portalProxy(request, env, url, mount, recovery, site) {
     json({ operador: identity.name }, 200, offlineHeaders) : fail("Entre com CPF e senha para identificar o operador.", 403);
   const confinementAdmin = identity.role === "admin" || identity.role === "owner";
   const confinementAdminWrite = site.key === "confinamento" && write &&
-    /^\/api\/(?:lotes(?:\/[a-f0-9-]{36})?|ocupacoes(?:\/[a-f0-9-]{36}(?:\/saida)?)?|(?:produtos|catalogo-produtos)(?:\/[a-f0-9-]{36})?|pesagens|pesagens-pasto|despesas-pasto|apagar-tudo|formulas-salvas)$/i.test(path);
+    /^\/api\/(?:lotes(?:\/[a-f0-9-]{36})?|ocupacoes(?:\/[a-f0-9-]{36}(?:\/saida)?)?|(?:produtos|catalogo-produtos)(?:\/[a-f0-9-]{36})?|pesagens|pesagens-pasto|despesas-pasto|apagar-tudo)$/i.test(path);
   if (confinementAdminWrite && !confinementAdmin) return fail("Esta operação é reservada aos administradores do Confinamento.", 403);
   const formulaApi = site.key === "confinamento" && path === "/api/formulas";
   if (formulaApi && write) {
