@@ -767,7 +767,7 @@ async function saveProductCatalog(env, account, request, url, input, revision) {
   }
   const removing = request.method === "DELETE";
   const name = removing ? current?.nome || fallback : clean(input?.nome, 120);
-  const category = removing ? (current?.categoria || id) : (productCategories.has(input?.categoria) || input?.categoria === "outros" ? input.categoria : (current?.categoria || id));
+  const category = removing ? (current?.categoria || id) : (uuid.test(id) ? id : (productCategories.has(input?.categoria) || input?.categoria === "outros" ? input.categoria : (current?.categoria || id)));
   if (!name) return error("Informe o nome do produto.");
   const minimo = Number.isInteger(input?.minimo_g) && input.minimo_g > 0 ? input.minimo_g : null;
   const ordem = Number.isInteger(input?.ordem_carga) && input.ordem_carga > 0 ? input.ordem_carga : null;
