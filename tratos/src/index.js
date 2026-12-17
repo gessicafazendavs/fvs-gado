@@ -902,7 +902,7 @@ async function savePastureFeeding(db, account, input, id, revision, operatorName
     ), priced AS (
       SELECT requested.*, COALESCE(stored_price, (SELECT preco_kg_10000 FROM entradas_produtos AS entrada
         WHERE entrada.account_id = ? AND entrada.categoria = requested.categoria
-        ORDER BY data DESC, criado DESC, id LIMIT 1)) AS price FROM requested
+        ORDER BY data DESC, criado DESC, id LIMIT 1), 0) AS price FROM requested
     ), mixture AS (
       SELECT json_group_array(json_object('categoria', categoria, 'quantidade_g', quantidade_g, 'preco_kg_10000', price)) AS itens
       FROM priced HAVING COUNT(price) = COUNT(*) AND SUM(price = quoted_price) = COUNT(*)
