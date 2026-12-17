@@ -1862,10 +1862,10 @@ async function portalProxy(request, env, url, mount, recovery, site) {
     "OAI-Sites-Authorization": "Bearer " + token,
     [site.header || "X-Farm-Portal-Key"]: service,
   });
-  if (formulaApi || (site.key === "confinamento" && path === "/api/dados")) {
+  if (formulaApi || (site.key === "confinamento" && (path === "/api/dados" || path === "/api/formulas-salvas"))) {
     headers.set("X-Farm-Formula-Permissions", identity.formulaPermissions.join(","));
   }
-  if (confinementAdmin && (confinementAdminWrite || (site.key === "confinamento" && path === "/api/dados"))) {
+  if (confinementAdmin && (confinementAdminWrite || (site.key === "confinamento" && (path === "/api/dados" || path === "/api/formulas-salvas")))) {
     headers.set("X-Farm-Confinement-Admin", "1");
   }
   if (identity.carregador && site.key === "confinamento") headers.set("X-Farm-Confinement-Carregador", "1");
