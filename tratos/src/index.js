@@ -982,7 +982,7 @@ async function api(request, env, url, account) {
     let apagarBody; try { apagarBody = JSON.parse(await request.text()); } catch { return error("Dados inv\u00e1lidos."); }
     const apagarSenha = env.TRATOS_WIPE_SENHA || "fazendavs2026";
     if (String(apagarBody && apagarBody.senha || "") !== apagarSenha) return error("Senha incorreta. Nada foi apagado.", 403);
-    const apagarTabelas = ["lotes", "pesagens", "tratos", "entradas_produtos", "ocupacoes_pasto", "tratos_pasto", "saidas_pasto", "formulas_trato", "formulas_trato_encerradas", "formulas_trato_historico", "pesagens_pasto", "despesas_pasto", "catalogo_produtos"];
+    const apagarTabelas = ["lotes", "pesagens", "tratos", "entradas_produtos", "ocupacoes_pasto", "tratos_pasto", "saidas_pasto", "formulas_trato", "formulas_trato_encerradas", "formulas_trato_historico", "pesagens_pasto", "despesas_pasto"];
     await env.DB.batch(apagarTabelas.map((t) => env.DB.prepare("DELETE FROM " + t + " WHERE account_id = ?").bind(account)));
     return json({ saved: true });
   }
