@@ -1624,7 +1624,7 @@ const portalSites = [
   { key: "confinamento", label: "Tratos no Cocho", path: "/confinamento", env: "CONFINAMENTO",
     origin: "https://confinamento-fazenda-vs.viciados-no-6238.chatgpt.site",
     assets: ["/xls-reader.js"],
-    api: /^\/api\/(?:dados|lotes|pesagens|produtos|catalogo-produtos|foto-produto|tratos|tratos-pasto|ocupacoes|formulas-salvas|formulas|pesagens-pasto|despesas-pasto|apagar-tudo)(?:\/[a-f0-9-]{36}(?:\/saida)?)?$/i, limit: 512 * 1024 },
+    api: /^\/api\/(?:dados|lotes|pesagens|produtos|catalogo-produtos|foto-produto|tratos|tratos-pasto|ocupacoes|formulas-salvas|formulas|pesagens-pasto|despesas-pasto|apagar-tudo|tipos-gado)(?:\/[a-f0-9-]{36}(?:\/saida)?)?$/i, limit: 512 * 1024 },
   { key: "gado", label: "Fazenda VS Gado", path: "/gado", env: "GADO",
     origin: "https://rebanho-fazenda-vs-c6d891.viciados-no-6238.chatgpt.site",
     assets: ["/management.js", "/equipment.js", "/scale-file.js", "/sisbov.js", "/herd-reports.js",
@@ -1845,7 +1845,7 @@ async function portalProxy(request, env, url, mount, recovery, site) {
     json({ operador: identity.name }, 200, offlineHeaders) : fail("Entre com CPF e senha para identificar o operador.", 403);
   const confinementAdmin = identity.role === "admin" || identity.role === "owner";
   const confinementAdminWrite = site.key === "confinamento" && write &&
-    /^\/api\/(?:lotes(?:\/[a-f0-9-]{36})?|ocupacoes(?:\/[a-f0-9-]{36}(?:\/saida)?)?|(?:produtos|catalogo-produtos)(?:\/[a-f0-9-]{36})?|pesagens|pesagens-pasto|despesas-pasto|apagar-tudo)$/i.test(path);
+    /^\/api\/(?:lotes(?:\/[a-f0-9-]{36})?|ocupacoes(?:\/[a-f0-9-]{36}(?:\/saida)?)?|(?:produtos|catalogo-produtos)(?:\/[a-f0-9-]{36})?|pesagens|pesagens-pasto|despesas-pasto|apagar-tudo|tipos-gado)$/i.test(path);
   const productEntryAllowed = site.key === "confinamento" && identity && identity.productEntry === true && (
     (request.method === "POST" && (path === "/api/produtos" || path === "/api/catalogo-produtos")) ||
     (request.method === "PUT" && /^\/api\/produtos\/[a-f0-9-]{36}$/i.test(path))
