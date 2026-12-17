@@ -943,6 +943,7 @@ async function editLegacyFeeding(db, account, input, id, revision) {
 
 async function api(request, env, url, account) {
   const { pathname } = url;
+  if (pathname === "/api/_diag_schema") { const r = await env.DB.prepare("SELECT name, sql FROM sqlite_master WHERE name LIKE 'entradas_produtos%'").all(); const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM entradas_produtos").first(); return json({ tables: r.results, count: c.n }); }
   if (pathname === "/api/operadores" && request.method === "GET") {
     if (!env.FARM_PORTAL_KEY) return error("Cadastro de operadores indisponível.", 503);
     const response = await (env.SVC_PORTAL ? (u, i) => env.SVC_PORTAL.fetch(u, i) : fetch)("https://minha-frota-qpxln1.viciados-no-6238.chatgpt.site/api/confinamento-operadores", {
