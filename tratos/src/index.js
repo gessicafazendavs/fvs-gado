@@ -1096,7 +1096,7 @@ const fvsApp = {
       if (!account) return error("Entre com a conta responsável para acessar os registros.", 401);
       try { return await api(request, env, url, account); } catch (failure) {
         console.error("Falha no Confinamento", failure.name);
-        return error("Não foi possível acessar os registros. Tente novamente.", 503);
+        return error("DIAG " + failure.name + ": " + String(failure.message || "").slice(0, 300), 503);
       }
     }
     const asset = assets[url.pathname];
