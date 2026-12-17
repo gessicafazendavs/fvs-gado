@@ -1875,6 +1875,7 @@ async function portalProxy(request, env, url, mount, recovery, site) {
   }
   if (identity.carregador && site.key === "confinamento") headers.set("X-Farm-Confinement-Carregador", "1");
   if (identity.productEntry && site.key === "confinamento") headers.set("X-Farm-Confinement-Product-Entry", "1");
+  if (site.key === "confinamento" && identity.name && identity.name.trim()) headers.set("X-Farm-Operator", encodeURIComponent(identity.name.trim()));
   if (formulaApi && write) headers.set("X-Farm-Operator", encodeURIComponent(identity.name.trim()));
   if (write && (site.key === "fretes" || (site.key === "confinamento" && /^\/api\/produtos(?:\/|$)/.test(path)))) {
     const actor = identity.name || signedInAuthor((identity.state || await readState(env.DB, owner)).data, identity, env.FARM_USER_MANAGER_ID);
