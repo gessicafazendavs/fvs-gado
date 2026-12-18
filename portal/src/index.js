@@ -3198,6 +3198,11 @@ async function handleApi(request, env, url, recovery) {
   }
   if (!recovery && path === "/api/farm-password" && request.method === "POST") return changeFarmPassword(env, request, identity);
   if (identity.mustChange) return fail("Crie uma nova senha para continuar.", 428);
+  // Nome do usuário logado (só leitura). A tela do Curral usa para preencher o RESPONSÁVEL sozinha.
+  if (!recovery && path === "/api/farm-me") {
+    if (request.method !== "GET") return fail("Operação indisponível.", 405);
+    return json({ ok: true, name: typeof identity.name === "string" ? identity.name.trim() : "" });
+  }
   const offlineAccount = request.headers.get("X-Farm-Offline-Account");
   if (offlineAccount !== null && offlineAccount !== identity.userId) {
     return fail("Entre com a mesma conta usada para gravar o lançamento no aparelho.", 403);
