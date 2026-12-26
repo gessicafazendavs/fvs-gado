@@ -8,6 +8,11 @@ jobs:
   confere:
     runs-on: ubuntu-latest
     steps:
+      - name: Versao que esta no ar
+        run: |
+          set -u
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          curl -sS "$SITE/farm-sw.js?conferencia=$(date +%s)" | grep -o 'frotas-shell-[0-9a-z]*' | sort -u
       - name: Entrada do sistema e do aplicativo com um CPF que nao existe
         run: |
           set -u
