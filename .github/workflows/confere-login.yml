@@ -1,0 +1,21 @@
+name: Conferencia do login
+# Depois de mexer no login, confere que a entrada do sistema e a do aplicativo do Curral respondem direito no ar:
+# manda um CPF que nao existe e espera a resposta "CPF ou senha invalidos" (401). Nao usa a senha de ninguem.
+# So roda quando alguem com acesso ao repositorio manda rodar (Actions > Run workflow).
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Entrada do sistema e do aplicativo com um CPF que nao existe
+        run: |
+          set -u
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          for rota in /api/farm-login /api/app-login; do
+            echo "== $rota"
+            curl -sS -o /tmp/resposta.txt -w "HTTP %{http_code}\n" -X POST "$SITE$rota" \
+              -H "Content-Type: application/json" -H "Origin: $SITE" \
+              --data '{"cpf":"000.000.000-00","password":"conferencia-sem-usuario"}' || true
+            head -c 300 /tmp/resposta.txt; echo
+          done
