@@ -18,6 +18,6 @@ jobs:
         run: |
           for b in fvs-portal fvs-gado fvs-tratos fvs-fretes fvs-pivo03; do
             wrangler d1 info "$b" --json > /tmp/info.json 2>/tmp/erro.txt || true
-            node -e 'const fs=require("fs");let j=null;try{j=JSON.parse(fs.readFileSync("/tmp/info.json","utf8"));}catch(e){}const n=j&&(j.file_size??j.database_size??j.size??null);console.log("BANCO",process.argv[1],"tamanho_MB="+(n==null?"?":(n/1048576).toFixed(1)),"tabelas="+((j&&j.num_tables)??"?"),"campos="+(j?Object.keys(j).join(","):"sem resposta"));' "$b"
-            if [ ! -s /tmp/info.json ]; then head -c 300 /tmp/erro.txt | tr '\n' ' '; echo; fi
+            node -e 'const fs=require("fs");let j=null;try{const t=fs.readFileSync("/tmp/info.json","utf8");j=JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1));}catch(e){}const n=j&&(j.file_size??j.database_size??j.size??null);console.log("BANCO",process.argv[1],"tamanho_MB="+(n==null?"?":(n/1048576).toFixed(1)),"tabelas="+((j&&j.num_tables)??"?"),"campos="+(j?Object.keys(j).join(","):"sem resposta"));' "$b"
+            if ! grep -q '{' /tmp/info.json; then head -c 300 /tmp/erro.txt | tr '\n' ' '; echo; fi
           done
