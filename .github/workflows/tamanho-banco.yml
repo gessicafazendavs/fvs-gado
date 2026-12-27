@@ -1,0 +1,23 @@
+name: Tamanho dos bancos
+# Mostra so o tamanho (em MB) e o numero de tabelas de cada banco D1 do sistema, para saber quanto espaco ainda ha para anexos.
+# Nao le nenhum dado. So roda quando alguem com acesso ao repositorio manda rodar (Actions > Run workflow).
+on:
+  workflow_dispatch:
+jobs:
+  tamanho:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install -g wrangler
+      - name: Tamanho de cada banco
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 0581186f346cb74cea8c522392717eb7
+        run: |
+          for b in fvs-portal fvs-gado fvs-tratos fvs-fretes fvs-pivo03; do
+            wrangler d1 info "$b" --json > /tmp/info.json 2>/tmp/erro.txt || true
+            node -e 'const fs=require("fs");let j=null;try{j=JSON.parse(fs.readFileSync("/tmp/info.json","utf8"));}catch(e){}const n=j&&(j.file_size??j.database_size??j.size??null);console.log("BANCO",process.argv[1],"tamanho_MB="+(n==null?"?":(n/1048576).toFixed(1)),"tabelas="+((j&&j.num_tables)??"?"),"campos="+(j?Object.keys(j).join(","):"sem resposta"));' "$b"
+            if [ ! -s /tmp/info.json ]; then head -c 300 /tmp/erro.txt | tr '\n' ' '; echo; fi
+          done
