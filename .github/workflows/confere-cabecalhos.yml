@@ -1,0 +1,24 @@
+name: Conferencia da versao e dos cabecalhos
+# Mostra a versao que esta no ar e os cabecalhos de seguranca que o sistema responde.
+# Nao faz login e nao usa a senha de ninguem: so pede a pagina de entrada (que e publica) e os dados sem sessao (resposta 401).
+# So roda quando alguem com acesso ao repositorio manda rodar (Actions > Run workflow).
+on:
+  workflow_dispatch:
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Versao que esta no ar
+        run: |
+          set -u
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          curl -sS "$SITE/farm-sw.js?conferencia=$(date +%s)" | grep -o 'frotas-shell-[0-9a-z]*' | sort -u
+      - name: Cabecalhos da pagina, de um arquivo e dos dados (sem login)
+        run: |
+          set -u
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          for rota in / /app.js /api/farm-state; do
+            echo "== $rota"
+            curl -sS -D - -o /dev/null "$SITE$rota?conferencia=$(date +%s)" | tr -d '\r' \
+              | grep -i -E '^(HTTP/|content-type:|cache-control:|strict-transport-security:|content-security-policy:|x-frame-options:|referrer-policy:|permissions-policy:|x-content-type-options:)' || true
+          done
