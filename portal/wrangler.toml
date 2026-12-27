@@ -8,6 +8,31 @@ binding = "DB"
 database_name = "fvs-portal"
 database_id = "9b14878f-beb6-4b80-a732-b31aa6092b9f"
 
+# BACKUP COMPLETO (27/12/2026): o portal LÊ os outros bancos para montar o backup de todos os sistemas (não grava neles).
+[[d1_databases]]
+binding = "DB_GADO"
+database_name = "fvs-gado"
+database_id = "850cb271-e993-45b9-ae23-b940414aaeaf"
+
+[[d1_databases]]
+binding = "DB_TRATOS"
+database_name = "fvs-tratos"
+database_id = "bc6588e3-b52d-4e2a-8aee-9ae7354cd546"
+
+[[d1_databases]]
+binding = "DB_FRETES"
+database_name = "fvs-fretes"
+database_id = "97377aa7-5f26-49fc-a371-2ea8e1943620"
+
+[[d1_databases]]
+binding = "DB_PIVO"
+database_name = "fvs-pivo03"
+database_id = "fec688c7-9d45-4798-aa69-e3d6f3607e35"
+
+[[kv_namespaces]]
+binding = "CURRAL_KV"
+id = "9a355c14cd784123a6b09328ecad02cc"
+
 [[services]]
 binding = "SVC_CONFINAMENTO"
 service = "fvs-tratos"
