@@ -22,3 +22,19 @@ jobs:
             curl -sS -D - -o /dev/null "$SITE$rota?conferencia=$(date +%s)" | tr -d '\r' \
               | grep -i -E '^(HTTP/|content-type:|cache-control:|strict-transport-security:|content-security-policy:|x-frame-options:|referrer-policy:|permissions-policy:|x-content-type-options:)' || true
           done
+      - name: Pagina de entrada num navegador de verdade (sem login)
+        # Abre a pagina de entrada (publica) no Chrome e mostra: se os scripts do sistema rodaram (a tela de login aparece)
+        # e o que a regra de seguranca da pagina bloqueou. Lista vazia = nada bloqueado.
+        run: |
+          set -u
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          timeout 90 google-chrome --headless=new --no-sandbox --disable-gpu --virtual-time-budget=15000 \
+            --enable-logging=stderr --v=0 --dump-dom "$SITE/?conferencia=$(date +%s)" > /tmp/pagina.html 2> /tmp/navegador.txt || true
+          echo "tamanho da pagina montada: $(wc -c < /tmp/pagina.html)"
+          echo "== tela de login (sem a palavra hidden = os scripts do sistema rodaram)"
+          grep -o '<main class="login-page" id="login-page"[^>]*>' /tmp/pagina.html || echo "(nao achei a tela de login)"
+          echo "== bloqueios da regra de seguranca (vazio = nada bloqueado)"
+          grep -i -E "Content Security Policy|Refused to" /tmp/navegador.txt | cut -c1-400 || true
+          echo "== erros de script (vazio = nenhum)"
+          grep -E "Uncaught|SyntaxError|TypeError|ReferenceError" /tmp/navegador.txt | cut -c1-400 || true
+          echo "== fim"
