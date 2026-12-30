@@ -38,3 +38,10 @@ jobs:
           echo "== erros de script (vazio = nenhum)"
           grep -E "Uncaught|SyntaxError|TypeError|ReferenceError" /tmp/navegador.txt | cut -c1-400 || true
           echo "== fim"
+      - name: Tela dos pivos (arquivo publico da tela, sem login)
+        # Conta em quantas linhas o botao FECHAMENTO aparece no arquivo da tela dos pivos que esta no ar (0 = a tela nova ainda nao subiu).
+        run: |
+          set -u
+          PIVO="https://fvs-pivo03.gessicafazendavs.workers.dev"
+          CODIGO=$(curl -sS -o /tmp/pivo-app.js -w '%{http_code}' "$PIVO/app.js?conferencia=$(date +%s)" || echo erro)
+          echo "== tela dos pivos: resposta $CODIGO, botao FECHAMENTO em $(grep -c 'pc-plantio-fechar' /tmp/pivo-app.js || true) linha(s)"
