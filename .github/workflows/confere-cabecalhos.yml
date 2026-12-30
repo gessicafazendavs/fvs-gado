@@ -45,3 +45,10 @@ jobs:
           PIVO="https://fvs-pivo03.gessicafazendavs.workers.dev"
           CODIGO=$(curl -sS -o /tmp/pivo-app.js -w '%{http_code}' "$PIVO/app.js?conferencia=$(date +%s)" || echo erro)
           echo "== tela dos pivos: resposta $CODIGO, botao FECHAMENTO em $(grep -c 'pc-plantio-fechar' /tmp/pivo-app.js || true) linha(s)"
+      - name: Tela do Tratos no Cocho (arquivo publico da tela, sem login)
+        # Conta em quantas linhas o valor total da nota (gravado como digitado) aparece no arquivo da tela do Tratos que esta no ar (0 = a tela nova ainda nao subiu).
+        run: |
+          set -u
+          TRATOS="https://fvs-tratos.gessicafazendavs.workers.dev"
+          CODIGO=$(curl -sS -o /tmp/tratos-app.js -w '%{http_code}' "$TRATOS/app.js?conferencia=$(date +%s)" || echo erro)
+          echo "== tela do tratos: resposta $CODIGO, valor total da nota em $(grep -c 'valor_total_cent' /tmp/tratos-app.js || true) linha(s)"
