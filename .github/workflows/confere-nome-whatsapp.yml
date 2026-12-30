@@ -1,0 +1,29 @@
+name: Conferencia - nome do WhatsApp na Meta
+# Pedido de 30/12/2026 (07:22): ver se o registro do numero foi chamado e qual a situacao do nome na Meta agora.
+# Chama a conferencia unica do portal, que SO LE (nao registra, nao muda PIN, nao mexe em nada).
+# A resposta nao traz nome, token nem PIN: do nome so diz ANTIGO, NOVO ou OUTRO; o resto sao situacoes e contagens.
+# So roda quando alguem com acesso ao repositorio manda rodar (Actions > Run workflow), com a chave da conferencia.
+on:
+  workflow_dispatch:
+    inputs:
+      chave:
+        description: "chave da conferencia"
+        required: true
+jobs:
+  conferencia:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferencia (so situacoes e contagens)
+        run: |
+          set -euo pipefail
+          CHAVE="$(jq -j '.inputs.chave' "$GITHUB_EVENT_PATH")"
+          echo "::add-mask::$CHAVE"
+          SITE="https://fazenda-vs.gessicafazendavs.workers.dev"
+          echo "versao no ar: $(curl -sS "$SITE/farm-sw.js?conferencia=$(date +%s)" | grep -o 'frotas-shell-[0-9a-z]*' | sort -u | tr '\n' ' ')"
+          jq -n --arg c "$CHAVE" '{chave:$c}' > "$RUNNER_TEMP/corpo.json"
+          CODIGO=$(curl -sS -o "$RUNNER_TEMP/resposta.json" -w '%{http_code}' -X POST "$SITE/api/whatsapp-nome-conferencia" -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/corpo.json")
+          rm -f "$RUNNER_TEMP/corpo.json"
+          echo "conferencia: HTTP $CODIGO"
+          jq -c '{temToken, anotacao, agora, meta, resumo, tentativas: (.tentativas // [] | length), erro: .error}' "$RUNNER_TEMP/resposta.json" | head -c 900
+          echo
+          jq -c '(.tentativas // [])[] | {quando, tipo, deuCerto, semResposta, codigo}' "$RUNNER_TEMP/resposta.json" | head -40
