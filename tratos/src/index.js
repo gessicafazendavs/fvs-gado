@@ -1218,12 +1218,391 @@ const fvsApp = {
 };
 
 
+// ===== ACERTO ÚNICO DO TIPO DE GADO (01/01/2027) — sai do programa depois de usado =====
+// Pedido de 01/01/2027: o cadastro de gado no pasto recusava os tipos novos de TIPOS DE GADO ("o lançamento não foi aceito pelo banco
+// de dados"). A tabela ocupacoes_pasto nasceu com uma regra (CHECK) que só deixa os 5 tipos antigos, e o SQLite não tira uma regra
+// dessas de uma tabela pronta: é preciso refazer a tabela sem ela. Este acerto faz isso com o desenho que está no banco (não há desenho
+// fixo aqui), numa operação só (ou faz tudo ou não faz nada), e confere lá dentro que nenhuma linha de nenhuma tabela mudou.
+// Só atende com a chave do acerto. Modos: fatos (só lê o desenho), testar (grava 1 linha de teste e desfaz na hora), simular (faz tudo
+// e desfaz), aplicar (cópia de segurança + faz de verdade), nome (corrige o nome de um tipo).
+// As respostas trazem só contagens, nomes de tabelas/colunas/gatilhos (o desenho) e sim/não — nenhum lançamento.
+const TG = {
+  tabela: "ocupacoes_pasto",
+  antigos: ["novilhas_solteiras", "novilhas_prenhas", "paridas", "bezerros", "vaca_descarte"],
+  chave: "411aeb9c38493b7882c2115e49af317cf0191eccdf039140bc1ed3e201d6d78f",
+  copia: "fvs_copia_20270101_",
+  ajuda: "fvs_mig_",
+};
+const tgNomeOk = (n) => typeof n === "string" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(n);
+const tgQ = (n) => { if (!tgNomeOk(n)) throw new Error("tg: nome inesperado no desenho"); return '"' + n + '"'; };
+async function tgSha(texto) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(texto)));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+// Texto de erro do banco para a resposta: só o começo e só letras comuns (o banco não põe valores das linhas nessas mensagens).
+const tgMotivo = (e) => String((e && e.message) || e || "").replace(/[^A-Za-z0-9_ ():,.'=<>\-\/]/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+
+// A partir da posição i do texto: se ali começa um texto entre aspas, um nome entre colchetes ou um comentário, devolve onde ele acaba.
+function tgPula(sql, i) {
+  const c = sql[i], n = sql.length;
+  if (c === "'" || c === '"' || c === "`") {
+    let j = i + 1;
+    while (j < n) { if (sql[j] === c) { if (sql[j + 1] === c) { j += 2; continue; } return j + 1; } j++; }
+    return n;
+  }
+  if (c === "[") { const f = sql.indexOf("]", i); return f < 0 ? n : f + 1; }
+  if (c === "-" && sql[i + 1] === "-") { const f = sql.indexOf("\n", i); return f < 0 ? n : f + 1; }
+  if (c === "/" && sql[i + 1] === "*") { const f = sql.indexOf("*/", i + 2); return f < 0 ? n : f + 2; }
+  return -1;
+}
+// Separa o texto de um CREATE TABLE: o que vem até o "(", os itens (colunas e regras, separados por vírgula) e o que vem do ")" em diante.
+function tgPartes(sql) {
+  const n = sql.length; let i = 0;
+  while (i < n && sql[i] !== "(") { const p = tgPula(sql, i); i = p < 0 ? i + 1 : p; }
+  if (i >= n) return null;
+  const abre = i; i++;
+  let prof = 1, ini = i; const itens = [];
+  while (i < n) {
+    const p = tgPula(sql, i); if (p >= 0) { i = p; continue; }
+    const c = sql[i];
+    if (c === "(") prof++;
+    else if (c === ")") { prof--; if (prof === 0) break; }
+    else if (c === "," && prof === 1) { itens.push(sql.slice(ini, i)); ini = i + 1; }
+    i++;
+  }
+  if (prof !== 0 || i >= n) return null;
+  itens.push(sql.slice(ini, i));
+  return { antes: sql.slice(0, abre + 1), itens, depois: sql.slice(i) };
+}
+// Acha as regras CHECK de um item: onde começa (com o "CONSTRAINT nome", se tiver), onde acaba e a conta que ela faz.
+function tgChecks(item) {
+  const n = item.length, achados = []; let i = 0, prof = 0;
+  while (i < n) {
+    const p = tgPula(item, i); if (p >= 0) { i = p; continue; }
+    const c = item[i];
+    if (c === "(") { prof++; i++; continue; }
+    if (c === ")") { prof--; i++; continue; }
+    if (/[A-Za-z_]/.test(c)) {
+      let j = i; while (j < n && /[A-Za-z0-9_]/.test(item[j])) j++;
+      if (prof === 0 && item.slice(i, j).toUpperCase() === "CHECK") {
+        let k = j; while (k < n && /\s/.test(item[k])) k++;
+        if (item[k] !== "(") return null;
+        let pr = 1, m = k + 1;
+        while (m < n && pr > 0) { const q = tgPula(item, m); if (q >= 0) { m = q; continue; } if (item[m] === "(") pr++; else if (item[m] === ")") pr--; m++; }
+        if (pr !== 0) return null;
+        const nome = /CONSTRAINT\s+(?:"(?:[^"]|"")+"|`[^`]+`|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s*$/i.exec(item.slice(0, i));
+        achados.push({ ini: nome ? nome.index : i, fim: m, expr: item.slice(k + 1, m - 1) });
+        i = m; continue;
+      }
+      i = j; continue;
+    }
+    i++;
+  }
+  return achados;
+}
+// Que regra é: "so_os_antigos" = só "tipo IN (lista com os 5 tipos antigos)"; "misturada" = cita o tipo junto com outra coisa; "outra" = não cita o tipo.
+function tgRegra(expr) {
+  const semTextos = expr.replace(/'(?:[^']|'')*'/g, "''");
+  if (!/(^|[^A-Za-z0-9_])(?:"tipo"|`tipo`|\[tipo\]|tipo)(?![A-Za-z0-9_])/i.test(semTextos)) return "outra";
+  const pura = /^\s*\(*\s*(?:"tipo"|`tipo`|\[tipo\]|tipo)\s+IN\s*\(\s*'(?:[^']|'')*'(?:\s*,\s*'(?:[^']|'')*')*\s*\)\s*\)*\s*$/i.test(expr);
+  return pura && TG.antigos.every((t) => expr.includes("'" + t + "'")) ? "so_os_antigos" : "misturada";
+}
+// Devolve o texto do CREATE TABLE sem a regra dos 5 tipos (o resto fica letra por letra como estava).
+function tgSemRegraDoTipo(sql) {
+  const p = tgPartes(String(sql || "")); if (!p) return { erro: "desenho_ilegivel" };
+  let tiradas = 0, outras = 0, misturadas = 0; const itens = [];
+  for (const item of p.itens) {
+    const cs = tgChecks(item); if (!cs) return { erro: "desenho_ilegivel" };
+    const doTipo = [];
+    for (const c of cs) { const k = tgRegra(c.expr); if (k === "so_os_antigos") doTipo.push(c); else if (k === "misturada") misturadas++; else outras++; }
+    if (!doTipo.length) { itens.push(item); continue; }
+    let novo = item; for (const c of doTipo.slice().reverse()) novo = novo.slice(0, c.ini) + novo.slice(c.fim);
+    tiradas += doTipo.length;
+    if (/^\s*$/.test(novo.replace(/--[^\n]*(\n|$)/g, "$1").replace(/\/\*[\s\S]*?\*\//g, ""))) continue;   // era uma regra da tabela inteira: o item some, com a vírgula dele
+    itens.push(novo.replace(/[ \t]+$/, ""));
+  }
+  return { sql: p.antes + itens.join(",") + p.depois, tiradas, outras, misturadas };
+}
+// Vários pedidos de leitura de uma vez (uma ida ao banco); se o banco não aceitar em grupo, um por um.
+async function tgLer(db, sqls) {
+  if (!sqls.length) return [];
+  try { return (await db.batch(sqls.map((s) => db.prepare(s)))).map((r) => r.results || []); }
+  catch (e) { const out = []; for (const s of sqls) out.push((await db.prepare(s).all()).results || []); return out; }
+}
+// Lê o desenho do banco em volta da tabela: colunas, regras, ligações (chaves estrangeiras), índices, gatilhos e contagens.
+async function tgDesenho(db) {
+  const T = TG.tabela;
+  const esquema = (await db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' ORDER BY type, name").all()).results || [];
+  const tab = esquema.find((r) => r.type === "table" && r.name === T);
+  if (!tab) return { erro: "tabela_nao_existe" };
+  const tabelas = esquema.filter((r) => r.type === "table").map((r) => r.name);
+  if (tabelas.some((n) => !tgNomeOk(n))) return { erro: "nome_de_tabela_inesperado" };
+  const [colunas, fkDela] = await tgLer(db, ["PRAGMA table_xinfo(" + tgQ(T) + ")", "PRAGMA foreign_key_list(" + tgQ(T) + ")"]);
+  const cita = (s) => typeof s === "string" && new RegExp("(^|[^A-Za-z0-9_])" + T + "(?![A-Za-z0-9_])", "i").test(s);
+  const candidatas = esquema.filter((r) => r.type === "table" && r.name !== T && cita(r.sql)).map((r) => r.name);   // tabelas cujo desenho cita a tabela
+  const fks = await tgLer(db, candidatas.map((n) => "PRAGMA foreign_key_list(" + tgQ(n) + ")"));
+  const filhas = [];
+  candidatas.forEach((n, i) => { for (const f of fks[i]) if (String(f.table).toLowerCase() === T) filhas.push({ tabela: n, de: f.from, para: f.to, aoApagar: String(f.on_delete || "").toUpperCase(), aoMudar: String(f.on_update || "").toUpperCase(), id: f.id }); });
+  // ligações que já estão quebradas hoje (linha que aponta para outra que não existe), na tabela e nas ligadas a ela
+  const nomesLigadas = [...new Set(filhas.map((f) => f.tabela))];
+  const quebradas = (await tgLer(db, [T, ...nomesLigadas].map((n) => "PRAGMA foreign_key_check(" + tgQ(n) + ")"))).map((r) => r.length);
+  // quais dessas tabelas têm o número interno de linha (rowid); as que não têm são copiadas sem ele
+  const comRowid = {};
+  for (const n of [T, ...nomesLigadas]) { try { await db.prepare("SELECT rowid FROM " + tgQ(n) + " LIMIT 1").first(); comRowid[n] = true; } catch (e) { comRowid[n] = false; } }
+  const temRowid = comRowid[T];
+  const pks = colunas.filter((c) => c.pk > 0);
+  const rowidNaChave = pks.length === 1 && /^INTEGER$/i.test(String(pks[0].type || "").trim());
+  const tem5 = (s) => typeof s === "string" && TG.antigos.some((t) => s.includes(t));
+  const nova = tgSemRegraDoTipo(tab.sql);
+  return {
+    esquema, tab, tabelas, colunas, fkDela, filhas, temRowid, rowidNaChave, nova, candidatas, comRowid,
+    ligacoesQuebradas: { naTabela: quebradas[0], nasLigadas: quebradas.slice(1).reduce((a, b) => a + b, 0) },
+    indices: esquema.filter((r) => r.type === "index" && r.tbl_name === T),
+    gatilhos: esquema.filter((r) => r.type === "trigger" && r.tbl_name === T),
+    gatilhosDeFora: esquema.filter((r) => r.type === "trigger" && r.tbl_name !== T && cita(r.sql)),
+    views: esquema.filter((r) => r.type === "view" && cita(r.sql)),
+    gatilhosComOsTipos: esquema.filter((r) => r.type === "trigger" && tem5(r.sql)),
+    outrasTabelasComOsTipos: esquema.filter((r) => r.type === "table" && r.name !== T && tem5(r.sql)),
+    sobras: tabelas.filter((n) => n.startsWith(TG.ajuda)),
+    copias: tabelas.filter((n) => n.startsWith(TG.copia)),
+  };
+}
+// O que impede o acerto (lista vazia = pode fazer).
+function tgImpedimentos(d) {
+  const por = [];
+  if (d.nova.erro) por.push(d.nova.erro);
+  else {
+    if (d.nova.tiradas < 1) por.push("a_tabela_nao_tem_a_regra_dos_5_tipos");
+    if (d.nova.misturadas > 0) por.push("regra_do_tipo_misturada_com_outra");
+    if (TG.antigos.some((t) => d.nova.sql.includes(t))) por.push("os_tipos_antigos_continuam_no_desenho");
+  }
+  if (d.colunas.some((c) => c.hidden)) por.push("coluna_calculada_ou_escondida");
+  if (d.colunas.some((c) => !tgNomeOk(c.name) || /^fvs_rowid$/i.test(c.name))) por.push("nome_de_coluna_inesperado");
+  if (/AUTOINCREMENT/i.test(d.tab.sql)) por.push("autoincrement");
+  if (/^\s*CREATE\s+VIRTUAL/i.test(d.tab.sql)) por.push("tabela_virtual");
+  for (const f of d.filhas) if (!["NO ACTION", ""].includes(f.aoApagar)) por.push("ligacao_que_apaga_muda_ou_trava:" + f.tabela + ":" + f.aoApagar.replace(/ /g, "_"));
+  if (d.ligacoesQuebradas.naTabela || d.ligacoesQuebradas.nasLigadas) por.push("ja_existe_ligacao_quebrada");
+  if (d.gatilhosComOsTipos.length) por.push("gatilho_com_os_5_tipos");
+  if (d.sobras.length) por.push("sobra_de_acerto_anterior");
+  if ([...d.indices, ...d.gatilhos].some((o) => !tgNomeOk(o.name))) por.push("nome_de_indice_ou_gatilho_inesperado");
+  return por;
+}
+// Tabela de conferência usada DENTRO da operação: cada coluna tem uma regra com nome; se a conferência não bate, o banco recusa a linha,
+// a mensagem traz o nome da regra e a operação inteira é desfeita.
+const tgConfereSql = "CREATE TABLE " + TG.ajuda + "confere (passo TEXT NOT NULL, " +
+  "copia INTEGER CONSTRAINT fvs_a_copia_saiu_diferente CHECK (copia IS NULL OR copia = 0), " +
+  "volta INTEGER CONSTRAINT fvs_a_tabela_nova_saiu_diferente CHECK (volta IS NULL OR volta = 0), " +
+  "filhas INTEGER CONSTRAINT fvs_mudou_tabela_ligada CHECK (filhas IS NULL OR filhas = 0), " +
+  "contagem INTEGER CONSTRAINT fvs_mudou_contagem_de_outra_tabela CHECK (contagem IS NULL OR contagem = 0), " +
+  "esquema INTEGER CONSTRAINT fvs_mudou_o_resto_do_desenho CHECK (esquema IS NULL OR esquema = 0), " +
+  "teste INTEGER CONSTRAINT fvs_o_teste_nao_gravou_uma_linha CHECK (teste IS NULL OR teste = 1), " +
+  "fim INTEGER CONSTRAINT fvs_desfeito_de_proposito CHECK (fim IS NULL OR fim = 1))";
+const tgRegrasDeConferencia = ["fvs_a_copia_saiu_diferente", "fvs_a_tabela_nova_saiu_diferente", "fvs_mudou_tabela_ligada", "fvs_mudou_contagem_de_outra_tabela", "fvs_mudou_o_resto_do_desenho", "fvs_o_teste_nao_gravou_uma_linha"];
+// Lê o resultado de uma operação que foi desfeita: de propósito (tudo conferido) ou por qual conferência/recusa do banco.
+function tgLeitura(e) {
+  const m = String((e && e.message) || e || "");
+  if (m.includes("fvs_desfeito_de_proposito")) return { ok: true, desfeito: true };
+  const regra = tgRegrasDeConferencia.find((r) => m.includes(r));
+  return regra ? { ok: false, desfeito: true, conferencia: regra } : { ok: false, desfeito: true, recusa: tgMotivo(e) };
+}
+// A mesma gravação que a tela faz ao cadastrar gado num pasto (1 cabeça, hoje), para o teste.
+function tgEntradaDeTeste(db, conta, pasto, tipo, id) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const rows = [{ tipo, cabecas: 1, id, revision: crypto.randomUUID() }];
+  return db.prepare(`INSERT INTO ocupacoes_pasto (account_id, id, revision, pasto_numero, tipo, cabecas, data_entrada)
+    SELECT ?, json_extract(registro.value, '$.id'), json_extract(registro.value, '$.revision'), pastos.numero,
+      json_extract(registro.value, '$.tipo'), json_extract(registro.value, '$.cabecas'), ?
+    FROM pastos CROSS JOIN json_each(?) AS registro WHERE pastos.numero = ?`).bind(conta, hoje, JSON.stringify(rows), pasto);
+}
+const tgTesteConfere = (db, conta, id, passo) => db.prepare("INSERT INTO " + TG.ajuda + "confere (passo, teste) SELECT ?, (SELECT COUNT(*) FROM ocupacoes_pasto WHERE account_id = ? AND id = ?)").bind(passo, conta, id);
+const tgFimDeProposito = (db) => db.prepare("INSERT INTO " + TG.ajuda + "confere (passo, fim) VALUES ('fim', 0)");
+// Conta e pasto para o teste: a conta dona do tipo (ou a única conta com gado lançado) e o pasto pedido (ou o primeiro que existe).
+async function tgOnde(db, tipoId, pastoPedido) {
+  let conta = null;
+  try { const r = (await db.prepare("SELECT account_id FROM tipos_gado WHERE id = ?").bind(String(tipoId || "")).all()).results || []; if (r.length === 1) conta = r[0].account_id; } catch (e) { /* tabela de tipos ainda não existe */ }
+  if (!conta) { const r = (await db.prepare("SELECT DISTINCT account_id AS account_id FROM ocupacoes_pasto LIMIT 2").all()).results || []; if (r.length === 1) conta = r[0].account_id; }
+  const p = Number(pastoPedido);
+  let pasto = Number.isSafeInteger(p) && p >= 1 ? (await db.prepare("SELECT numero FROM pastos WHERE numero = ?").bind(p).first())?.numero ?? null : null;
+  const pastoPedidoExiste = pasto !== null;
+  if (pasto === null) pasto = (await db.prepare("SELECT MIN(numero) AS numero FROM pastos").first())?.numero ?? null;
+  return { conta, pasto, pastoPedidoExiste };
+}
+// TESTAR: grava 1 cabeça com um tipo e desfaz na hora (a operação termina sempre desfeita de propósito). Diz se o banco aceitou.
+async function tgTestar(db, tipo, onde) {
+  if (!onde.conta || onde.pasto === null) return { ok: false, semContaOuPasto: true };
+  const id = crypto.randomUUID();
+  let r;
+  try {
+    await db.batch([db.prepare(tgConfereSql), tgEntradaDeTeste(db, onde.conta, onde.pasto, tipo, id), tgTesteConfere(db, onde.conta, id, "teste"), tgFimDeProposito(db)]);
+    r = { ok: false, desfeito: false, recusa: "a operacao de teste nao foi desfeita" };
+  } catch (e) { r = tgLeitura(e); }
+  const sobrou = (await db.prepare("SELECT COUNT(*) AS n FROM ocupacoes_pasto WHERE id = ?").bind(id).first())?.n ?? -1;
+  const ajuda = (await db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name LIKE 'fvs_mig_%'").first())?.n ?? -1;
+  return { aceitou: r.ok === true, conferencia: r.conferencia || null, recusa: r.recusa || null, sobrouLinhaDeTeste: sobrou, sobrouTabelaDeAjuda: ajuda };
+}
+// A lista de comandos que refaz a tabela sem a regra dos 5 tipos, com todas as conferências dentro.
+function tgComandos(db, d, opcoes) {
+  const T = TG.tabela, qT = tgQ(T), A = TG.ajuda;
+  const cols = d.colunas.map((c) => tgQ(c.name)).join(", ");
+  const comRowid = d.temRowid && !d.rowidNaChave;
+  const copiaSel = comRowid ? "SELECT rowid AS fvs_rowid, * FROM " + qT : "SELECT * FROM " + qT;
+  const tabelaSel = comRowid ? "SELECT rowid, * FROM " + qT : "SELECT * FROM " + qT;
+  const iguais = (a, b, ta, tb) => "(SELECT COUNT(*) FROM (" + a + " EXCEPT " + b + ")) + (SELECT COUNT(*) FROM (" + b + " EXCEPT " + a + ")) + abs((SELECT COUNT(*) FROM " + ta + ") - (SELECT COUNT(*) FROM " + tb + "))";
+  const outras = d.tabelas.filter((n) => n !== T);
+  const filhas = [...new Set(d.filhas.map((f) => f.tabela))];
+  const esquemaSel = (de) => "SELECT type, name, tbl_name, CASE WHEN type = 'table' AND name = '" + T + "' THEN '' ELSE sql END AS sql FROM " + de;
+  const esquemaAgora = "(SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT LIKE '" + A + "%')";
+  const c = [];
+  c.push(db.prepare("PRAGMA defer_foreign_keys = on"));
+  c.push(db.prepare(tgConfereSql));
+  // retrato de antes: quantas linhas cada outra tabela tem, o desenho inteiro e as tabelas ligadas linha por linha
+  c.push(db.prepare("CREATE TABLE " + A + "contagem (tabela TEXT PRIMARY KEY, antes INTEGER NOT NULL)"));
+  if (outras.length) c.push(db.prepare("INSERT INTO " + A + "contagem (tabela, antes) " + outras.map((n) => "SELECT '" + n + "', (SELECT COUNT(*) FROM " + tgQ(n) + ")").join(" UNION ALL ")));
+  c.push(db.prepare("CREATE TABLE " + A + "esquema (type TEXT, name TEXT, tbl_name TEXT, sql TEXT)"));
+  c.push(db.prepare("INSERT INTO " + A + "esquema (type, name, tbl_name, sql) SELECT type, name, tbl_name, sql FROM " + esquemaAgora));
+  const filhaSel = (n, apelido) => (d.comRowid[n] ? "SELECT rowid" + (apelido ? " AS fvs_rowid" : "") + ", * FROM " : "SELECT * FROM ") + tgQ(n);
+  filhas.forEach((n, i) => c.push(db.prepare("CREATE TABLE " + A + "filha" + i + " AS " + filhaSel(n, true))));
+  // 1) cópia da tabela (com o número interno de cada linha) e conferência: a cópia tem de ser igual à tabela, linha por linha
+  c.push(db.prepare("CREATE TABLE " + A + "copia AS " + copiaSel));
+  c.push(db.prepare("INSERT INTO " + A + "confere (passo, copia) SELECT 'copia', " + iguais(tabelaSel, "SELECT * FROM " + A + "copia", qT, A + "copia")));
+  // 2) sai a tabela com a regra e entra a tabela sem a regra, com o mesmo nome, as mesmas colunas e as mesmas linhas
+  c.push(db.prepare("DROP TABLE " + qT));
+  c.push(db.prepare(d.nova.sql));
+  c.push(db.prepare(comRowid ? "INSERT INTO " + qT + " (rowid, " + cols + ") SELECT fvs_rowid, " + cols + " FROM " + A + "copia ORDER BY fvs_rowid"
+    : "INSERT INTO " + qT + " (" + cols + ") SELECT " + cols + " FROM " + A + "copia"));
+  c.push(db.prepare("INSERT INTO " + A + "confere (passo, volta) SELECT 'volta', " + iguais(tabelaSel, "SELECT * FROM " + A + "copia", qT, A + "copia")));
+  // 3) os índices e os gatilhos da tabela voltam com o mesmo texto
+  for (const o of [...d.indices.filter((x) => x.sql), ...d.gatilhos]) c.push(db.prepare(o.sql));
+  // 4) conferências: tabelas ligadas iguais, contagem das outras tabelas igual, resto do desenho igual e o desenho novo sem a regra
+  filhas.forEach((n, i) => c.push(db.prepare("INSERT INTO " + A + "confere (passo, filhas) SELECT 'filha" + i + "', " + iguais(filhaSel(n, false), "SELECT * FROM " + A + "filha" + i, tgQ(n), A + "filha" + i))));
+  if (outras.length) c.push(db.prepare("INSERT INTO " + A + "confere (passo, contagem) SELECT 'contagem', (SELECT COUNT(*) FROM " + A + "contagem AS c WHERE c.antes <> CASE c.tabela " +
+    outras.map((n) => "WHEN '" + n + "' THEN (SELECT COUNT(*) FROM " + tgQ(n) + ")").join(" ") + " ELSE -1 END)"));
+  c.push(db.prepare("INSERT INTO " + A + "confere (passo, esquema) SELECT 'esquema', (SELECT COUNT(*) FROM (" + esquemaSel(A + "esquema") + " EXCEPT " + esquemaSel(esquemaAgora) + ")) + (SELECT COUNT(*) FROM (" + esquemaSel(esquemaAgora) + " EXCEPT " + esquemaSel(A + "esquema") + ")) + " +
+    "(CASE WHEN (SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '" + T + "') = ? THEN 0 ELSE 1 END)").bind(d.nova.sql));
+  // 5) só na simulação: grava 1 cabeça com o tipo novo na tabela refeita (tem de gravar) — e a operação termina desfeita de propósito
+  if (opcoes.teste) { c.push(tgEntradaDeTeste(db, opcoes.teste.conta, opcoes.teste.pasto, opcoes.teste.tipo, opcoes.teste.id)); c.push(tgTesteConfere(db, opcoes.teste.conta, opcoes.teste.id, "teste")); }
+  // 6) as tabelas de ajuda saem
+  filhas.forEach((n, i) => c.push(db.prepare("DROP TABLE " + A + "filha" + i)));
+  for (const n of ["copia", "contagem", "esquema"]) c.push(db.prepare("DROP TABLE " + A + n));
+  if (opcoes.desfazer) c.push(tgFimDeProposito(db));
+  c.push(db.prepare("DROP TABLE " + A + "confere"));
+  return c;
+}
+// Contagens para a resposta (antes e depois).
+async function tgContagens(db, d) {
+  const nomes = [TG.tabela, ...new Set(d.filhas.map((f) => f.tabela))];
+  const r = await tgLer(db, nomes.map((n) => "SELECT COUNT(*) AS n FROM " + tgQ(n)));
+  const total = await tgLer(db, d.tabelas.filter((n) => !n.startsWith(TG.copia) && !n.startsWith(TG.ajuda)).map((n) => "SELECT COUNT(*) AS n FROM " + tgQ(n)));
+  return { tabela: r[0][0].n, ligadas: r.slice(1).map((x) => x[0].n), todasAsTabelas: total.reduce((s, x) => s + x[0].n, 0) };
+}
+async function tgRota(request, env) {
+  const H = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+  const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: H });
+  if (request.method !== "POST") return new Response("Não encontrado", { status: 404 });
+  let body; try { body = await request.json(); } catch { return J({ error: "pedido invalido" }, 400); }
+  const chave = typeof body?.chave === "string" ? body.chave : "";
+  if (chave.length < 32 || !fvsSafeEqual(await tgSha(chave), TG.chave)) return J({ error: "acesso negado" }, 403);
+  const db = env.DB, modo = String(body.modo || "");
+  try {
+    await ensureFormulaColumns(db);   // a mesma preparação que o sistema faz (cria a tabela dos tipos se ainda não existir)
+    const d = await tgDesenho(db);
+    if (d.erro) return J({ modo, error: d.erro }, 409);
+    const impede = tgImpedimentos(d);
+    const tipoId = typeof body.tipo === "string" ? body.tipo.trim() : "";
+    if (modo === "fatos") {
+      const alvo = { informado: Boolean(tipoId) };
+      if (tipoId) {
+        const linhas = (await db.prepare("SELECT account_id, nome, ativo FROM tipos_gado WHERE id = ?").bind(tipoId).all()).results || [];
+        alvo.achou = linhas.length;
+        if (linhas.length === 1) {
+          const de = String(body.de || "").trim().toLocaleLowerCase("pt-BR"), para = String(body.para || "").trim().toLocaleLowerCase("pt-BR");
+          const atual = String(linhas[0].nome || "").trim().toLocaleLowerCase("pt-BR");
+          alvo.nomeErradoBate = Boolean(de) && atual === de; alvo.nomeJaCerto = Boolean(para) && atual === para; alvo.ativo = linhas[0].ativo ? 1 : 0;
+          alvo.usos = (await db.prepare("SELECT COUNT(*) AS n FROM ocupacoes_pasto WHERE account_id = ? AND tipo = ?").bind(linhas[0].account_id, tipoId).first())?.n ?? -1;
+          alvo.outroComONomeCerto = Boolean(para) && (await cattleTypeList(db, linhas[0].account_id)).some((t) => t.id !== tipoId && String(t.nome).trim().toLocaleLowerCase("pt-BR") === para);
+        }
+      }
+      return J({ modo, pode: impede.length === 0, impede, tabela: { colunas: d.colunas.map((c) => c.name), regras: d.nova.erro ? null : { doTipo: d.nova.tiradas, outras: d.nova.outras, misturadas: d.nova.misturadas }, temNumeroDeLinha: d.temRowid, chaveInteira: d.rowidNaChave,
+          ligacoesDela: d.fkDela.map((f) => ({ para: f.table, aoApagar: f.on_delete })), tamanhoDoDesenho: String(d.tab.sql || "").length },
+        ligadas: d.filhas, indices: d.indices.map((o) => ({ nome: o.name, automatico: !o.sql })), gatilhos: d.gatilhos.map((o) => o.name), gatilhosDeFora: d.gatilhosDeFora.map((o) => ({ nome: o.name, tabela: o.tbl_name })),
+        views: d.views.map((o) => o.name), gatilhosComOsTipos: d.gatilhosComOsTipos.map((o) => ({ nome: o.name, tabela: o.tbl_name })), outrasTabelasComOsTipos: d.outrasTabelasComOsTipos.map((o) => o.name),
+        tabelas: d.tabelas.length, tabelasQueCitam: d.candidatas, ligacoesQuebradas: d.ligacoesQuebradas, sobras: d.sobras, copias: d.copias, contagens: await tgContagens(db, d), tiposNovos: (await db.prepare("SELECT COUNT(*) AS n FROM tipos_gado").first())?.n ?? -1, alvo });
+    }
+    const onde = await tgOnde(db, tipoId, body.pasto);
+    if (modo === "testar") {
+      if (!tipoId) return J({ modo, error: "falta o tipo" }, 400);
+      const antes = await tgContagens(db, d);
+      const controle = await tgTestar(db, "bezerros", onde);
+      const novo = await tgTestar(db, tipoId, onde);
+      return J({ modo, pastoPedidoExiste: onde.pastoPedidoExiste, tipoAntigo: controle, tipoNovo: novo, contagensIguais: JSON.stringify(antes) === JSON.stringify(await tgContagens(db, d)) });
+    }
+    if (modo === "simular" || modo === "aplicar") {
+      if (impede.length) return J({ modo, pode: false, impede });
+      const antes = await tgContagens(db, d);
+      if (modo === "simular") {
+        if (!tipoId || !onde.conta || onde.pasto === null) return J({ modo, error: "falta o tipo, a conta ou o pasto para o teste" }, 400);
+        const id = crypto.randomUUID();
+        let r;
+        try { await db.batch(tgComandos(db, d, { desfazer: true, teste: { conta: onde.conta, pasto: onde.pasto, tipo: tipoId, id } })); r = { ok: false, desfeito: false, recusa: "a simulacao nao foi desfeita" }; }
+        catch (e) { r = tgLeitura(e); }
+        const d2 = await tgDesenho(db);
+        return J({ modo, pode: true, tudoConferido: r.ok === true, desfeito: r.desfeito !== false, conferencia: r.conferencia || null, recusa: r.recusa || null,
+          desenhoIgual: !d2.erro && JSON.stringify(d2.esquema) === JSON.stringify(d.esquema), contagensIguais: JSON.stringify(antes) === JSON.stringify(await tgContagens(db, d)),
+          sobrouLinhaDeTeste: (await db.prepare("SELECT COUNT(*) AS n FROM ocupacoes_pasto WHERE id = ?").bind(id).first())?.n ?? -1 });
+      }
+      // APLICAR — cópia de segurança (fica guardada), depois a operação de verdade
+      const copiar = [TG.tabela, ...new Set(d.filhas.map((f) => f.tabela))];
+      const copia = { feitas: 0, jaExistiam: 0, linhasIguais: true };
+      for (const n of copiar) {
+        const alvo = TG.copia + n;
+        if (d.tabelas.includes(alvo)) copia.jaExistiam++;
+        else { await db.prepare("CREATE TABLE " + tgQ(alvo) + " AS SELECT " + (d.comRowid[n] ? "rowid AS fvs_rowid, " : "") + "* FROM " + tgQ(n)).run(); copia.feitas++;
+          const [a, b] = await tgLer(db, ["SELECT COUNT(*) AS n FROM " + tgQ(n), "SELECT COUNT(*) AS n FROM " + tgQ(alvo)]);
+          if (a[0].n !== b[0].n) copia.linhasIguais = false; }
+      }
+      if (!copia.linhasIguais) return J({ modo, pode: true, copia, fez: false, error: "a copia de seguranca nao conferiu" }, 409);
+      const dd = await tgDesenho(db);   // de novo, já com as cópias de segurança no desenho
+      if (dd.erro || tgImpedimentos(dd).length) return J({ modo, pode: false, copia, impede: dd.erro ? [dd.erro] : tgImpedimentos(dd) });
+      let fez = false, falha = null;
+      try { await db.batch(tgComandos(db, dd, { desfazer: false })); fez = true; } catch (e) { falha = tgLeitura(e); }
+      const d3 = await tgDesenho(db);
+      const depois = d3.erro ? null : await tgContagens(db, d3);
+      const resto = (x) => JSON.stringify(x.esquema.filter((r) => !(r.type === "table" && r.name === TG.tabela)));
+      const ligacoes = await tgLer(db, ["PRAGMA foreign_key_check"]).then((r) => r[0].length).catch(() => -1);
+      return J({ modo, pode: true, copia, fez, conferencia: falha?.conferencia || null, recusa: falha?.recusa || null,
+        depois: d3.erro ? { error: d3.erro } : { regraDoTipoSaiu: d3.nova.tiradas === 0 && !TG.antigos.some((t) => String(d3.tab.sql).includes(t)), outrasRegras: d3.nova.outras, colunasIguais: JSON.stringify(d3.colunas) === JSON.stringify(dd.colunas),
+          restoDoDesenhoIgual: resto(d3) === resto(dd), contagensIguais: JSON.stringify(depois) === JSON.stringify(antes), sobras: d3.sobras.length, ligacoesQuebradas: ligacoes, copias: d3.copias.length } });
+    }
+    if (modo === "nome") {
+      const de = String(body.de || "").trim(), para = String(body.para || "").trim();
+      if (!tipoId || !de || !para || para.length > 60) return J({ modo, error: "falta o tipo ou o nome" }, 400);
+      const linhas = (await db.prepare("SELECT account_id, nome FROM tipos_gado WHERE id = ?").bind(tipoId).all()).results || [];
+      if (linhas.length !== 1) return J({ modo, achou: linhas.length, mudou: 0 });
+      const atual = String(linhas[0].nome || ""), baixo = (s) => s.trim().toLocaleLowerCase("pt-BR");
+      if (baixo(atual) === baixo(para)) return J({ modo, achou: 1, jaCerto: true, mudou: 0 });
+      if (baixo(atual) !== baixo(de)) return J({ modo, achou: 1, nomeErradoBate: false, mudou: 0 });
+      const repetido = (await cattleTypeList(db, linhas[0].account_id)).some((t) => t.id !== tipoId && baixo(String(t.nome)) === baixo(para));
+      if (repetido) return J({ modo, achou: 1, nomeErradoBate: true, outroComONomeCerto: true, mudou: 0 });
+      // o nome novo sai com o mesmo jeito de letras do nome que está gravado (tudo maiúsculo, tudo minúsculo ou só a primeira maiúscula)
+      const t = atual.trim();
+      const novo = t === t.toLocaleUpperCase("pt-BR") ? para.toLocaleUpperCase("pt-BR") : t === t.toLocaleLowerCase("pt-BR") ? para.toLocaleLowerCase("pt-BR") : para.charAt(0).toLocaleUpperCase("pt-BR") + para.slice(1).toLocaleLowerCase("pt-BR");
+      const r = await db.prepare("UPDATE tipos_gado SET nome = ? WHERE account_id = ? AND id = ? AND nome = ?").bind(novo, linhas[0].account_id, tipoId, atual).run();
+      const confere = (await db.prepare("SELECT nome FROM tipos_gado WHERE account_id = ? AND id = ?").bind(linhas[0].account_id, tipoId).first())?.nome;
+      return J({ modo, achou: 1, nomeErradoBate: true, mudou: r.meta.changes, ficouCerto: confere === novo, jeitoDasLetras: t === t.toLocaleUpperCase("pt-BR") ? "maiusculas" : t === t.toLocaleLowerCase("pt-BR") ? "minusculas" : "primeira_maiuscula" });
+    }
+    return J({ error: "modo invalido" }, 400);
+  } catch (e) {
+    return J({ modo, error: "falha", motivo: tgMotivo(e) }, 500);
+  }
+}
+
 // ===== FVS: entrada do módulo (chamado pelo portal via ligação interna) =====
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const e = fvsEnv(env);
     if (url.pathname === "/__fvs/sql") return fvsSqlRoute(request, e);
+    if (url.pathname === "/__fvs/tipo-gado") return tgRota(request, e);   // acerto único de 01/01/2027 (sai depois de usado)
     return fvsApp.fetch(fvsCleanRequest(request), e, ctx);
   },
 };
