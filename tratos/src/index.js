@@ -1187,7 +1187,8 @@ async function api(request, env, url, account) {
   if (existingFeeding && revision !== "legacy" && !uuid.test(revision)) return feedingConflict();
   if (pastureDelete) {
     const removed = await env.DB.batch([
-      env.DB.prepare("DELETE FROM saidas_pasto WHERE account_id = ? AND ocupacao_id = ?").bind(account, pastureId),
+      // 01/01/2027: as saídas só são apagadas junto com a entrada (se a entrada mudou desde que a tela foi aberta, nada é apagado)
+      env.DB.prepare("DELETE FROM saidas_pasto WHERE account_id = ? AND ocupacao_id = ? AND EXISTS (SELECT 1 FROM ocupacoes_pasto AS o WHERE o.account_id = ? AND o.id = ? AND o.revision = ?)").bind(account, pastureId, account, pastureId, revision),
       env.DB.prepare("DELETE FROM ocupacoes_pasto WHERE account_id = ? AND id = ? AND revision = ?").bind(account, pastureId, revision),
     ]);
     return removed[1].meta.changes === 1 ? json({ removed: true }) : error("A entrada já foi alterada.", 409);
