@@ -1457,7 +1457,8 @@ function tgComandos(db, d, opcoes) {
   c.push(db.prepare(tgConfereSql));
   // retrato de antes: quantas linhas cada outra tabela tem, o desenho inteiro e as tabelas ligadas linha por linha
   c.push(db.prepare("CREATE TABLE " + A + "contagem (tabela TEXT PRIMARY KEY, antes INTEGER NOT NULL)"));
-  if (outras.length) c.push(db.prepare("INSERT INTO " + A + "contagem (tabela, antes) " + outras.map((n) => "SELECT '" + n + "', (SELECT COUNT(*) FROM " + tgQ(n) + ")").join(" UNION ALL ")));
+  // (um comando por tabela: o banco de verdade aceita no máximo 5 SELECTs emendados num comando só)
+  for (const n of outras) c.push(db.prepare("INSERT INTO " + A + "contagem (tabela, antes) SELECT '" + n + "', COUNT(*) FROM " + tgQ(n)));
   c.push(db.prepare("CREATE TABLE " + A + "esquema (type TEXT, name TEXT, tbl_name TEXT, sql TEXT)"));
   c.push(db.prepare("INSERT INTO " + A + "esquema (type, name, tbl_name, sql) SELECT type, name, tbl_name, sql FROM " + esquemaAgora));
   const filhaSel = (n, apelido) => (d.comRowid[n] ? "SELECT rowid" + (apelido ? " AS fvs_rowid" : "") + ", * FROM " : "SELECT * FROM ") + tgQ(n);
@@ -1595,7 +1596,6 @@ async function tgRota(request, env) {
     return J({ modo, error: "falha", motivo: tgMotivo(e) }, 500);
   }
 }
-
 // ===== FVS: entrada do módulo (chamado pelo portal via ligação interna) =====
 export default {
   async fetch(request, env, ctx) {
